@@ -25,6 +25,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The project may sit at the top of the repo or in a folder (e.g. WealthVault/ from the zip): find it
+      - name: Find the project folder
+        run: |
+          f=$(find . -maxdepth 3 -name settings.gradle.kts -not -path "./.git/*" | head -n1)
+          if [ -z "$f" ]; then
+            echo "::error::No settings.gradle.kts in this repository. Upload the project files (the contents of the WealthVault folder)."
+            exit 1
+          fi
+          d=$(dirname "$f")
+          echo "PROJECT_DIR=${d#./}" >> "$GITHUB_ENV"
+          echo "Project folder: ${d#./}"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -48,26 +60,26 @@ jobs:
           echo "KEYSTORE_PATH=$RUNNER_TEMP/wealthvault.jks" >> "$GITHUB_ENV"
 
       - name: Unit tests
-        run: gradle testDebugUnitTest --stacktrace
+        run: gradle -p "$PROJECT_DIR" testDebugUnitTest --stacktrace
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
 
       - name: Build release APK
         if: ${{ env.KEYSTORE_BASE64 != '' }}
-        run: gradle assembleRelease --stacktrace
+        run: gradle -p "$PROJECT_DIR" assembleRelease --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: wealthvault-apks
-          path: app/build/outputs/apk/**/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-reports
-          path: app/build/reports/tests/
+          path: ${{ env.PROJECT_DIR }}/app/build/reports/tests/
 
       # In-app updates: each signed build on main becomes a GitHub Release with both APKs and their SHA-256.
       # The app (Settings › App updates) reads the latest release with your read-only token, checks the hash
@@ -80,14 +92,14 @@ jobs:
         run: |
           set -e
           V="$VERSION_NAME"
-          REL=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1 || true)
+          REL=$(ls "$PROJECT_DIR"/app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1 || true)
           if [ -z "$REL" ]; then
             echo "::warning::Release APK isn't signed (check KEYSTORE_PASSWORD); not publishing an update."
             exit 0
           fi
           mkdir -p out
           cp "$REL" "out/WealthVault-$V.apk"
-          cp app/build/outputs/apk/debug/*.apk "out/WealthVault-$V-debug.apk"
+          cp "$PROJECT_DIR"/app/build/outputs/apk/debug/*.apk "out/WealthVault-$V-debug.apk"
           {
             printf '%s\n' "$COMMIT_MSG" | head -c 1500
             echo
