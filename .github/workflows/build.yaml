@@ -30,7 +30,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # The runner already has the SDK; only platform-tools is fetched. (Its default list still asks for the
+      # retired "tools" package, which now makes sdkmanager fail.)
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       # No gradle-wrapper.jar is committed, so use a pinned Gradle directly.
       - uses: gradle/actions/setup-gradle@v4
@@ -76,8 +80,13 @@ jobs:
         run: |
           set -e
           V="$VERSION_NAME"
+          REL=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1 || true)
+          if [ -z "$REL" ]; then
+            echo "::warning::Release APK isn't signed (check KEYSTORE_PASSWORD); not publishing an update."
+            exit 0
+          fi
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/WealthVault-$V.apk"
+          cp "$REL" "out/WealthVault-$V.apk"
           cp app/build/outputs/apk/debug/*.apk "out/WealthVault-$V-debug.apk"
           {
             printf '%s\n' "$COMMIT_MSG" | head -c 1500
