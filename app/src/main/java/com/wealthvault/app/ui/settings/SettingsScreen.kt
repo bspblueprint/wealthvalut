@@ -630,20 +630,28 @@ private fun SmsPage(st: AppSettings, vm: SettingsViewModel, syncing: Boolean, on
             Spacer(Modifier.width(8.dp))
             Text(if (syncing) "Checking…" else if (vm.hasSmsPermission()) "Check SMS now" else "Allow SMS access")
         }
-        var window by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { window = true }, enabled = !syncing, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("Show SMS from the last ${com.wealthvault.app.domain.sms.SmsWindow.label(st.smsMonths)}")
-        }
-        Text(
-            "Only SMS from this period are read; after that, only new messages. Older SMS entries stay until you delete them here.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
-        )
-        if (window) {
-            val older by vm.olderSms.collectAsStateWithLifecycle()
-            com.wealthvault.app.ui.sync.SmsWindowDialog(
-                st.smsMonths, older, onDismiss = { window = false },
-                onPick = { window = false; vm.setSmsMonths(it) }, onDeleteOlder = { window = false; vm.deleteOlderSms() },
+        if (vm.hasSmsPermission()) {
+            var older by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { older = true }, enabled = !syncing, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Read older SMS…") }
+            Text(
+                "The first sync reads the last 90 days, then only new messages. Use this for older ones; anything already saved or deleted by you is skipped.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
             )
+            if (older) {
+                AlertDialog(
+                    onDismissRequest = { older = false },
+                    title = { Text("Read older SMS") },
+                    text = {
+                        Column {
+                            listOf(6, 12, 24).forEach { m ->
+                                TextButton(onClick = { older = false; vm.rescanSms(m) }, modifier = Modifier.fillMaxWidth()) { Text("Last $m months") }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { older = false }) { Text("Cancel") } },
+                )
+            }
         }
     }
     Note("Your own accounts, metro and meal cards, and the balance check are in Settings › Accounts & cards.")
