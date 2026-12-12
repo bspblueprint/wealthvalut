@@ -1,0 +1,67 @@
+package com.wealthvault.app.domain
+
+import com.wealthvault.app.domain.calc.FinanceMath
+import com.wealthvault.app.domain.calc.PlannedPrepayment
+import com.wealthvault.app.domain.calc.PrepayPlan
+import com.wealthvault.app.domain.calc.PrepayPlanner
+import com.wealthvault.app.domain.model.Liability
+import com.wealthvault.app.domain.model.LiabilityType
+import com.wealthvault.app.domain.model.LoanAdjust
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** A made-up ₹30L, 8.5%, 20-year home loan. */
+class PrepayPlannerTest {
+    private val today = LocalDate.of(2026, 12, 10)
+    private val loan = Liability(
+        id = 1, type = LiabilityType.HOME_LOAN, name = "Home loan", principal = 3_000_000.0, interestRate = 8.5,
+        tenureMonths = 240, startDate = LocalDate.of(2025, 1, 1), emiDay = 5,
+        emi = Math.round(FinanceMath.emi(3_000_000.0, 8.5, 240)).toDouble(),
+    )
+
+    @Test fun nothing_planned_changes_nothing() {
+        val r = PrepayPlanner.run(loan, emptyList(), PrepayPlan(), today)
+        assertEquals(0, r.monthsSaved)
+        assertEquals(0.0, r.interestSaved, 1.0)
+        assertTrue(r.baseline.emisLeft in 215..218)
+    }
+
+    @Test fun lump_sum_reduce_tenure_vs_reduce_emi() {
+        val p = PrepayPlan(payments = listOf(PlannedPrepayment(YearMonth.of(2027, 1), 200_000.0)))
+        val tenure = PrepayPlanner.run(loan, emptyList(), p, today)
+        assertTrue(tenure.monthsSaved > 12)
+        assertTrue(tenure.interestSaved > 200_000) // ₹2L early in a 20-year loan saves more than itself
+        assertEquals(200_000.0, tenure.extraPaid, 1.0)
+
+        val (t, e) = PrepayPlanner.tenureVsEmi(loan, emptyList(), p, today)!!
+        assertEquals(tenure.interestSaved, t.interestSaved, 1.0)
+        assertTrue(e.monthsSaved <= 1)                          // same end date
+        assertTrue(e.plan.emiLast < e.baseline.emiNow - 1_000)  // lower EMI
+        assertTrue(t.interestSaved > e.interestSaved)           // keeping the EMI saves more
+    }
+
+    @Test fun several_payments_and_higher_emi_add_up() {
+        val one = PrepayPlan(payments = listOf(PlannedPrepayment(YearMonth.of(2027, 3), 100_000.0)))
+        val yearly = PrepayPlan(payments = listOf(PlannedPrepayment(YearMonth.of(2027, 3), 100_000.0, yearly = true)))
+        val a = PrepayPlanner.run(loan, emptyList(), one, today)
+        val b = PrepayPlanner.run(loan, emptyList(), yearly, today)
+        assertTrue(b.monthsSaved > a.monthsSaved * 3)
+        assertTrue(b.plan.projection.rows.count { it.prepayment > 0 } > 5)
+
+        val emi = PrepayPlanner.run(loan, emptyList(), PrepayPlan(newEmi = loan.emi!! * 1.1), today)
+        assertTrue(emi.monthsSaved > 20)
+        val ladder = PrepayPlanner.emiLadder(loan, emptyList(), today)
+        assertEquals(5, ladder.size)
+        assertTrue(ladder[2].monthsSaved > ladder[1].monthsSaved && ladder[1].monthsSaved > ladder[0].monthsSaved)
+
+        val mixed = PrepayPlan(
+            payments = listOf(PlannedPrepayment(YearMonth.of(2027, 1), 50_000.0), PlannedPrepayment(YearMonth.of(2028, 6), 150_000.0, LoanAdjust.REDUCE_EMI)),
+        )
+        val each = PrepayPlanner.perPayment(loan, emptyList(), mixed, today)
+        assertEquals(2, each.size)
+        assertTrue(each.all { it.interestSaved > 0 })
+    }
+}

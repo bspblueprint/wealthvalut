@@ -31,7 +31,7 @@ account and no server; everything stays on your phone, behind your fingerprint.
 | **Wealth** | All holdings by type, allocation against your target, investable vs locked money, financial health, foreign investments (LRS), Kite sync. |
 | **Goals** | Each goal's inflation-adjusted target, projection, and what it takes to get there. |
 | **Money** | Transactions, bills and insights: income and spending by category, monthly averages, biggest expenses, lifetime totals. |
-| **More** | Loans, insurance, EPF, gold rates, Zerodha Kite, family group, settings. |
+| **More** | Insurance, foreign investments, and Settings (including Zerodha Kite sync). |
 
 ---
 
@@ -61,7 +61,9 @@ account and no server; everything stays on your phone, behind your fingerprint.
   and disappear when repaid; neither counts as income or spending).
 - **Insights:** totals and savings rate, comparison with the previous period, expenses and income by category, monthly
   averages, the five biggest expenses, trends by month, quarter and year, and lifetime totals.
-- **Bank statement import:** CSV or XLSX statements, with duplicate detection.
+- **Transaction details:** mode (UPI, IMPS, card, auto-debit…), reference number, account, balance after, time and source.
+- **Bank statement import:** CSV or XLSX statements. Rows already in the app (from SMS or notifications) are matched by
+  reference number or by amount and date and never added twice; they get the statement's details instead.
 
 ### Loans
 - Home, car, personal, education, gold, two-wheeler, loans against securities, credit cards, BNPL, hand loans.
@@ -69,6 +71,7 @@ account and no server; everything stays on your phone, behind your fingerprint.
   calendar-month basis, matched to your lender's statement.
 - **Part-payment simulator:** raise the EMI or step it up every year, add part payments in any months (one-off or yearly),
   and choose *finish sooner* or *lower EMI* for each. Shows the new end date, EMI and interest saved, side by side with today's path.
+- **Where:** Home's Loans card or the liabilities figure on the net-worth card.
 - **CSV import and download:** bring in a whole loan with its history from one file (see *File formats*).
 
 ### Bills and reminders
@@ -81,12 +84,13 @@ account and no server; everything stays on your phone, behind your fingerprint.
 ### Widgets
 - **Net worth rings**, **cash flow**, and **upcoming payments**.
 - Upcoming payments are colour-coded: red for spending, green for investing, gold for gold SIPs, mint for money coming in,
-  with 30-day totals by colour and a highlight for what's due today or tomorrow. Widgets roll over to the new day at midnight.
+  with 30-day totals by colour and a highlight for what's due today or tomorrow. Tap it to open Money › Bills.
+  Widgets roll over to the new day at midnight.
 
 ### Markets and rates
 - **Live gold rates:** 24K, 22K and 18K per gram, per pavan (8 g) and per 10 g, with or without 3% GST. From NSE's gold
   receipt (EGR 999) and the global spot price plus import duty, the same in every city. Refreshed every 5 minutes while
-  the app is open.
+  the app is open. Optionally set your jeweller's difference to see their rate too.
 - **NIFTY 50** on Home, **USD-INR** updated automatically, mutual fund NAVs from AMFI.
 
 ---

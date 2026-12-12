@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">WealthVault</string>
+    <string name="widget_large_label">Net worth rings</string>
+    <string name="widget_small_label">Net worth rings (small)</string>
+    <string name="widget_large_description">Net worth, assets and liabilities with activity-style rings</string>
+    <string name="widget_small_description">Activity-style rings with your net worth in the centre</string>
+    <string name="widget_upcoming_label">Upcoming payments</string>
+    <string name="widget_upcoming_description">Next 10 bills, recharges, premiums and EMIs, with type and last payment</string>
+    <string name="widget_cashflow_label">Income vs expenses</string>
+    <string name="widget_cashflow_description">Income and spending for the last 6 months, with this month so far</string>
+</resources>
