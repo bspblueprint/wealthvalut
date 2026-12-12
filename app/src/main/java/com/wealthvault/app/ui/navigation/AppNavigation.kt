@@ -3,6 +3,7 @@ package com.wealthvault.app.ui.navigation
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -112,6 +113,7 @@ private val tabs = listOf(
     Tab(Routes.MORE, "More", Icons.Filled.Menu),
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AppNavigation(nav: NavHostController = rememberNavController()) {
     val entry by nav.currentBackStackEntryAsState()
@@ -142,10 +144,12 @@ fun AppNavigation(nav: NavHostController = rememberNavController()) {
     androidx.compose.runtime.LaunchedEffect(widgetTarget) {
         widgetTarget?.let { com.wealthvault.app.ui.money.MoneyNav.fromWidget.value = null; goMoney(it) }
     }
+    // while typing, the tab bar steps aside so the text box has the room above the keyboard
+    val typing = WindowInsets.isImeVisible
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBar) NavigationBar {
+            if (showBar && !typing) NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = current == tab.route,
