@@ -205,10 +205,6 @@ data class MoneyUi(
     val customs: List<Cat> = emptyList(),
     val hasAny: Boolean = false,
     val lastSyncSummary: String = "",
-    /** How many months of SMS are read and shown. */
-    val smsMonths: Int = com.wealthvault.app.domain.sms.SmsWindow.DEFAULT_MONTHS,
-    /** Entries added from SMS that are older than [smsMonths] (you can delete them). */
-    val olderSms: Int = 0,
     /** Uncategorised ("Other") entries in the last 90 days. */
     val toReview: Int = 0,
     val reviewing: Boolean = false,
@@ -274,8 +270,7 @@ class MoneyViewModel @Inject constructor(
             years = Insights.years(filtered, v.fy, TxnFilters(), today),
             quarters = Insights.quarters(filtered, v.quarterYear, v.fy, TxnFilters(), today),
             accountOptions = accounts, categoryOptions = cats,
-            hideAmounts = s.hideAmounts, customs = s.customCategories, hasAny = all.isNotEmpty(), lastSyncSummary = s.lastSmsSyncSummary, smsMonths = s.smsMonths,
-            olderSms = olderSmsCount(all, s.smsMonths, today),
+            hideAmounts = s.hideAmounts, customs = s.customCategories, hasAny = all.isNotEmpty(), lastSyncSummary = s.lastSmsSyncSummary,
             toReview = com.wealthvault.app.domain.calc.Review.pending(all, today).size,
             reviewing = v.categories == com.wealthvault.app.domain.calc.Review.KEYS,
             compare = if (v.tab == 1) com.wealthvault.app.domain.calc.Compare.of(all, p, v.filters, today) else null,
@@ -340,18 +335,6 @@ class MoneyViewModel @Inject constructor(
         }
     }
 
-    /** How many months of SMS to read. Nothing is deleted. */
-    fun setSmsMonths(months: Int) = viewModelScope.launch {
-        val r = runCatching { autoSync.setWindow(months) }.getOrElse { message.value = "Couldn't change it: ${it.message}"; return@launch }
-        message.value = r.summary
-    }
-
-    /** Deletes the SMS entries older than the SMS window, when you choose to. */
-    fun deleteOlderSms() = viewModelScope.launch {
-        val n = runCatching { autoSync.deleteOlder() }.getOrElse { message.value = "Couldn't delete: ${it.message}"; return@launch }
-        message.value = if (n == 0) "No older SMS entries" else "Deleted $n older SMS " + if (n == 1) "entry" else "entries"
-    }
-
     fun recategorize(t: Transaction, c: Cat, applyToPayee: Boolean) = viewModelScope.launch {
         if (c == Cat(TxnCategory.SELF_TRANSFER)) {
             // also the matching entry on your other account, and remember both accounts as yours
@@ -399,7 +382,7 @@ class MoneyViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = {}, topCard: @Composable () -> Unit = {}) {
+fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -439,7 +422,6 @@ fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = 
                     MoneyTabs(if (v.tab == 0) 0 else 2) { i -> if (i == 1) onOpenBills() else vm.setTab(if (i == 0) 0 else 1) }
                 }
                 if (!vm.hasPermission()) item(key = "perm") { PermissionCard(onAllow = sync) }
-                if (v.tab == 0) item(key = "invest-surplus") { topCard() }
                 if (v.tab == 0) transactionsTab(ui, vm) { editing = it } else insightsTab(ui, vm) { editing = it }
             }
         }
@@ -478,11 +460,6 @@ private fun LazyListScope.transactionsTab(ui: MoneyUi, vm: MoneyViewModel, onOpe
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MultiSelectMenu(Icons.Filled.AccountBalanceWallet, "All accounts", ui.accountOptions, v.accounts, vm::setAccounts, Modifier.weight(1f))
             PeriodMenu(v.period, ui.presets, vm::setPeriod, Modifier.weight(1f))
-        }
-    }
-    item(key = "smswindow") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            com.wealthvault.app.ui.sync.SmsWindowButton(ui.smsMonths, ui.olderSms, onPick = vm::setSmsMonths, onDeleteOlder = vm::deleteOlderSms)
         }
     }
     if (ui.toReview > 0 && !ui.reviewing) {
@@ -987,14 +964,5 @@ private fun ReviewBanner(count: Int, onReview: () -> Unit) {
             }
             TextButton(onClick = onReview) { Text("Review") }
         }
-    }
-}
-
-/** Entries added from SMS dated before the SMS window; loans from friends are left out (they'd change what you owe). */
-internal fun olderSmsCount(all: List<Transaction>, months: Int, today: LocalDate): Int {
-    val start = com.wealthvault.app.domain.sms.SmsWindow.startDay(months, today)
-    return all.count {
-        it.source == Transaction.SOURCE_SMS && it.date.isBefore(start) &&
-            it.category != TxnCategory.FRIEND_BORROW && it.category != TxnCategory.FRIEND_REPAY
     }
 }

@@ -176,9 +176,6 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category WHERE id IN (:ids)") suspend fun setCategory(ids: List<Long>, category: String)
 
     @Query("DELETE FROM transactions WHERE id = :id") suspend fun delete(id: Long)
-    /** Removes entries from [source] dated before [beforeDay] (epoch day), except those in [keepCategories]. */
-    @Query("DELETE FROM transactions WHERE source = :source AND date < :beforeDay AND category NOT IN (:keepCategories)")
-    suspend fun deleteSourceBefore(source: String, beforeDay: Long, keepCategories: List<String>): Int
     @Query("DELETE FROM transactions") suspend fun clear()
 
     @Query("SELECT * FROM txn_rules") suspend fun rules(): List<TxnRuleEntity>

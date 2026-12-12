@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -72,8 +71,6 @@ data class AppSettings(
     /** Time of the newest SMS already processed by auto-sync. */
     val lastSmsSyncAt: Long = 0,
     val lastSmsSyncSummary: String = "",
-    /** How many months of SMS are read and kept (1–12). Older entries added from SMS are removed. */
-    val smsMonths: Int = com.wealthvault.app.domain.sms.SmsWindow.DEFAULT_MONTHS,
     /** Last-4 digits of bank accounts the user deleted, so auto-sync doesn't add them back. */
     val ignoredAccounts: Set<String> = emptySet(),
     /** Last-4 digits of your own accounts: money between them is a transfer, not income or spend. */
@@ -147,7 +144,6 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         val BSE_TOKEN = stringPreferencesKey("bse_mcp_token_enc")
         val SMS_SYNC_AT = longPreferencesKey("sms_last_sync_at")
         val SMS_SYNC_SUMMARY = stringPreferencesKey("sms_last_sync_summary")
-        val SMS_MONTHS = intPreferencesKey("sms_months")
         val IGNORED_ACCOUNTS = stringSetPreferencesKey("ignored_accounts")
         val OWN_ACCOUNTS = stringSetPreferencesKey("own_accounts")
         val TRANSIT_CARDS = stringSetPreferencesKey("transit_cards")
@@ -195,7 +191,6 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
             bseQuoteTool = p[Keys.BSE_TOOL].orEmpty(),
             lastSmsSyncAt = p[Keys.SMS_SYNC_AT] ?: 0,
             lastSmsSyncSummary = p[Keys.SMS_SYNC_SUMMARY].orEmpty(),
-            smsMonths = com.wealthvault.app.domain.sms.SmsWindow.clamp(p[Keys.SMS_MONTHS] ?: com.wealthvault.app.domain.sms.SmsWindow.DEFAULT_MONTHS),
             ignoredAccounts = p[Keys.IGNORED_ACCOUNTS] ?: emptySet(),
             ownAccounts = p[Keys.OWN_ACCOUNTS] ?: emptySet(),
             transitCards = p[Keys.TRANSIT_CARDS] ?: emptySet(),
@@ -268,7 +263,6 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     }
 
     suspend fun setSmsAutoSync(on: Boolean) = context.dataStore.edit { it[Keys.SMS_AUTO] = on }
-    suspend fun setSmsMonths(months: Int) = context.dataStore.edit { it[Keys.SMS_MONTHS] = com.wealthvault.app.domain.sms.SmsWindow.clamp(months) }
     suspend fun setReadNotifications(on: Boolean) = context.dataStore.edit { it[Keys.READ_NOTIFS] = on }
     suspend fun setGoldImportDuty(pct: Double) = context.dataStore.edit { it[Keys.GOLD_DUTY] = pct.coerceIn(0.0, 50.0) }
     /** Blank resets to the default target. */

@@ -20,13 +20,7 @@ data class FoundNpsSms(val sms: NpsSms, val receivedAt: Long?)
  * Runs only when the user taps the button; message text is never stored.
  */
 @Singleton
-class NpsSmsReader @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val settings: com.wealthvault.app.data.prefs.SettingsStore,
-) {
-    /** Start of the SMS window (Settings › SMS): nothing older is read. */
-    private suspend fun windowStart(): Long = com.wealthvault.app.domain.sms.SmsWindow.startMillis(settings.current().smsMonths)
-
+class NpsSmsReader @Inject constructor(@ApplicationContext private val context: Context) {
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -36,8 +30,8 @@ class NpsSmsReader @Inject constructor(
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE),
-            "${Telephony.Sms.DATE} > ? AND ${Telephony.Sms.BODY} LIKE ?",
-            arrayOf(windowStart().toString(), "%PRAN%"),
+            "${Telephony.Sms.BODY} LIKE ?",
+            arrayOf("%PRAN%"),
             "${Telephony.Sms.DATE} DESC",
         ) ?: return@withContext null
         cursor.use { c ->
