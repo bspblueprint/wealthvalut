@@ -1,5 +1,6 @@
 package com.wealthvault.app.ui.portfolio
 
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -274,6 +275,17 @@ fun WealthScreen(
             Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                     TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) }) }
+                }
+                // moved here from the old More tab
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.AssistChip(
+                        onClick = onOpenInsurance, label = { Text("Insurance") },
+                        leadingIcon = { Icon(Icons.Filled.Shield, null, Modifier.size(18.dp)) },
+                    )
+                    androidx.compose.material3.AssistChip(
+                        onClick = onOpenForeign, label = { Text("Foreign investments") },
+                        leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) },
+                    )
                 }
                 if (!ui.loaded || s == null) return@Column
                 when (tab) {

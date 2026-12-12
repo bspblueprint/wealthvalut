@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -65,7 +65,6 @@ import com.wealthvault.app.ui.liabilities.LoanScheduleScreen
 import com.wealthvault.app.ui.portfolio.AddAssetScreen
 import com.wealthvault.app.ui.portfolio.AssetDetailScreen
 import com.wealthvault.app.ui.portfolio.PortfolioScreen
-import com.wealthvault.app.ui.settings.MoreScreen
 import com.wealthvault.app.ui.settings.SettingsScreen
 
 object Routes {
@@ -89,6 +88,8 @@ object Routes {
     const val MONEY = "money"
     const val MORE = "more"
     const val FOREIGN = "foreign"
+    /** Trial Invest tab (surplus, watchlist, risk quiz, price alerts, Zerodha). */
+    const val INVEST = "invest"
 
     fun portfolio(cls: String? = null, tab: Int? = null) =
         "portfolio" + listOfNotNull(cls?.let { "cls=$it" }, tab?.let { "tab=$it" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }
@@ -109,7 +110,9 @@ private val tabs = listOf(
     // Goals in the centre
     Tab(Routes.GOALS, "Goals", Icons.Filled.Flag),
     Tab(Routes.MONEY, "Money", Icons.Filled.SwapVert),
-    Tab(Routes.MORE, "More", Icons.Filled.Menu),
+    Tab(Routes.INVEST, "Invest", Icons.AutoMirrored.Filled.ShowChart),
+    // was "More": now opens Settings straight away (Insurance and Foreign investments moved to the Wealth tab)
+    Tab(Routes.MORE, "Settings", Icons.Filled.Settings),
 )
 
 @Composable
@@ -189,20 +192,14 @@ fun AppNavigation(nav: NavHostController = rememberNavController()) {
                 com.wealthvault.app.ui.money.MoneyHost(
                     onAddBill = { category -> nav.navigate(Routes.editor(EditorKind.EXPENSE, category.name)) },
                     onEditBill = { id -> nav.navigate(Routes.editor(EditorKind.EXPENSE, "_", id)) },
+                    onOpenInvest = { goTab(Routes.INVEST) },
                 )
             }
+            composable(Routes.INVEST) {
+                com.wealthvault.app.ui.invest.InvestScreen(onOpenKite = { nav.navigate(Routes.KITE) })
+            }
             composable(Routes.MORE) {
-                MoreScreen(
-                    onOpenLoans = { nav.navigate(Routes.LOANS) },
-                    onOpenExpenses = { goMoney(com.wealthvault.app.ui.money.MoneyNav.Target.BILLS) },
-                    onOpenTax = { nav.navigate(Routes.TAX) },
-                    onOpenGoals = { goTab(Routes.GOALS) },
-                    onOpenInsurance = { nav.navigate(Routes.INSURANCE) },
-                    onOpenKite = { nav.navigate(Routes.KITE) },
-                    onOpenSettings = { nav.navigate(Routes.settings()) },
-                    onOpenForeign = { nav.navigate(Routes.FOREIGN) },
-                    onOpenGold = { nav.navigate(Routes.GOLD) },
-                )
+                SettingsScreen(onBack = {}, asTab = true, onOpenKite = { nav.navigate(Routes.KITE) })
             }
             composable(Routes.GOLD) {
                 com.wealthvault.app.ui.gold.GoldRatesScreen(onBack = { nav.popBackStack() })
