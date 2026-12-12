@@ -205,6 +205,8 @@ data class MoneyUi(
     val customs: List<Cat> = emptyList(),
     val hasAny: Boolean = false,
     val lastSyncSummary: String = "",
+    /** How many months of SMS are read and shown. */
+    val smsMonths: Int = com.wealthvault.app.domain.sms.SmsWindow.DEFAULT_MONTHS,
     /** Uncategorised ("Other") entries in the last 90 days. */
     val toReview: Int = 0,
     val reviewing: Boolean = false,
@@ -270,7 +272,7 @@ class MoneyViewModel @Inject constructor(
             years = Insights.years(filtered, v.fy, TxnFilters(), today),
             quarters = Insights.quarters(filtered, v.quarterYear, v.fy, TxnFilters(), today),
             accountOptions = accounts, categoryOptions = cats,
-            hideAmounts = s.hideAmounts, customs = s.customCategories, hasAny = all.isNotEmpty(), lastSyncSummary = s.lastSmsSyncSummary,
+            hideAmounts = s.hideAmounts, customs = s.customCategories, hasAny = all.isNotEmpty(), lastSyncSummary = s.lastSmsSyncSummary, smsMonths = s.smsMonths,
             toReview = com.wealthvault.app.domain.calc.Review.pending(all, today).size,
             reviewing = v.categories == com.wealthvault.app.domain.calc.Review.KEYS,
             compare = if (v.tab == 1) com.wealthvault.app.domain.calc.Compare.of(all, p, v.filters, today) else null,
@@ -333,6 +335,12 @@ class MoneyViewModel @Inject constructor(
             r.changed -> r.summary
             else -> "You're up to date — no new bank SMS"
         }
+    }
+
+    /** How many months of SMS to read and show; older SMS entries are removed. */
+    fun setSmsMonths(months: Int) = viewModelScope.launch {
+        val r = runCatching { autoSync.setWindow(months) }.getOrElse { message.value = "Couldn't change it: ${it.message}"; return@launch }
+        message.value = r.summary
     }
 
     fun recategorize(t: Transaction, c: Cat, applyToPayee: Boolean) = viewModelScope.launch {
@@ -460,6 +468,11 @@ private fun LazyListScope.transactionsTab(ui: MoneyUi, vm: MoneyViewModel, onOpe
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MultiSelectMenu(Icons.Filled.AccountBalanceWallet, "All accounts", ui.accountOptions, v.accounts, vm::setAccounts, Modifier.weight(1f))
             PeriodMenu(v.period, ui.presets, vm::setPeriod, Modifier.weight(1f))
+        }
+    }
+    item(key = "smswindow") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            com.wealthvault.app.ui.sync.SmsWindowButton(ui.smsMonths, onPick = vm::setSmsMonths)
         }
     }
     if (ui.toReview > 0 && !ui.reviewing) {

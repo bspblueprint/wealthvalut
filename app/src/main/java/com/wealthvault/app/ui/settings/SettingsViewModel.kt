@@ -248,17 +248,11 @@ class SettingsViewModel @Inject constructor(
         say("Saved ${own.size} account(s)" + if (n > 0) " · corrected $n past transaction(s)" else "")
     }
     fun smsDenied() = say("SMS permission not granted. If Allow is greyed out: App info → ⋮ → Allow restricted settings.")
-    /** Re-reads SMS from the last [months] months (older than the first 90-day sync). */
-    fun rescanSms(months: Int) = viewModelScope.launch {
-        transient.update { it.copy(busy = "Reading SMS from the last $months months…") }
-        val r = runCatching { smsSync.rescan(months) }.getOrElse { say("Couldn't read SMS: ${it.message}"); return@launch }
-        say(
-            when {
-                r == null -> "SMS permission is needed"
-                r.changed -> "Older SMS: " + r.summary
-                else -> "Read ${r.messages} older messages: nothing new (already saved or deleted by you)"
-            },
-        )
+    /** How many months of SMS to read and show; older SMS entries are removed, a longer window reads the extra months. */
+    fun setSmsMonths(months: Int) = viewModelScope.launch {
+        transient.update { it.copy(busy = "Updating SMS entries…") }
+        val r = runCatching { smsSync.setWindow(months) }.getOrElse { say("Couldn't change it: ${it.message}"); return@launch }
+        say(r.summary)
     }
 
     fun syncSmsNow() = viewModelScope.launch {

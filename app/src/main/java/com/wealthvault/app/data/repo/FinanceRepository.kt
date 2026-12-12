@@ -195,6 +195,15 @@ class FinanceRepository @Inject constructor(
     suspend fun save(t: Transaction): Long = txns.upsert(TransactionEntity.from(t))
     suspend fun deleteTransaction(id: Long) = txns.delete(id)
 
+    /**
+     * Removes entries the app added from SMS dated before [day]. Entries you added yourself, statement and
+     * notification entries, and loans from friends (their balance is worked out from these) are kept.
+     */
+    suspend fun deleteSmsTransactionsBefore(day: java.time.LocalDate): Int = txns.deleteSourceBefore(
+        Transaction.SOURCE_SMS, day.toEpochDay(),
+        listOf(com.wealthvault.app.domain.model.TxnCategory.FRIEND_BORROW.name, com.wealthvault.app.domain.model.TxnCategory.FRIEND_REPAY.name),
+    )
+
     /** Inserts an SMS transaction; false if that SMS was imported before. */
     suspend fun importTransaction(t: Transaction): Boolean = txns.insert(TransactionEntity.from(t)) != -1L
     /** Like [importTransaction], returning the new row id (null if it was imported before). */

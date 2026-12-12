@@ -18,6 +18,7 @@ import com.wealthvault.app.domain.model.X
 import com.wealthvault.app.domain.sms.SmsMessage
 import com.wealthvault.app.domain.sms.PlannedTxn
 import com.wealthvault.app.domain.sms.SmsSyncPlanner
+import com.wealthvault.app.domain.sms.SmsWindow
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,8 +45,9 @@ data class SmsSyncReport(val messages: Int, val updated: List<String>, val newTx
 
 /**
  * Each time the app opens, reads only the SMS that arrived since the last run and updates EPF, NPS,
- * bank balances, the income / spending ledger and regular-bill payments. The first run looks back
- * [FIRST_RUN_DAYS] days. SMS text is processed in memory and never stored.
+ * bank balances, the income / spending ledger and regular-bill payments. Nothing older than the SMS window
+ * (Settings › SMS, default 3 months) is read, so the first run looks back that far; entries added from SMS
+ * that fall outside the window are removed. SMS text is processed in memory and never stored.
  */
 @Singleton
 class SmsAutoSync @Inject constructor(
@@ -72,17 +74,55 @@ class SmsAutoSync @Inject constructor(
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
+    private var lastPruneAt = 0L
+
+    /**
+     * Removes entries the app added from SMS that are older than the last [months] months. Never touches the
+     * phone's messages or entries you added yourself. Returns how many were removed.
+     */
+    suspend fun prune(months: Int): Int {
+        lastPruneAt = System.currentTimeMillis()
+        val n = runCatching { repo.deleteSmsTransactionsBefore(SmsWindow.startDay(months, LocalDate.now())) }.getOrDefault(0)
+        if (n > 0) refreshWidgets()
+        return n
+    }
+
+    data class WindowChange(val months: Int, val removed: Int, val added: SmsSyncReport?) {
+        val summary: String
+            get() = buildList {
+                add("Showing SMS from the last ${SmsWindow.label(months)}")
+                if (removed > 0) add("removed $removed older SMS " + if (removed == 1) "entry" else "entries")
+                if (added?.changed == true) add(added.summary)
+            }.joinToString(" · ")
+    }
+
+    /**
+     * Sets how many months of SMS are read and shown. Older entries from SMS are removed; when the window
+     * grows, SMS from the extra months are read from the phone (entries you deleted stay deleted).
+     */
+    suspend fun setWindow(months: Int): WindowChange {
+        val m = SmsWindow.clamp(months)
+        val before = settings.current().smsMonths
+        settings.setSmsMonths(m)
+        val removed = prune(m)
+        val added = if (m > before && hasPermission()) rescan(m) else null
+        return WindowChange(m, removed, added)
+    }
+
     /** [force] = user tapped "Sync now": ignores the auto-sync switch and the 30-second throttle. */
     suspend fun run(force: Boolean = false): SmsSyncReport? {
-        if (!hasPermission()) return null
         val s = settings.current()
+        // drop entries that have aged out of the window, even if SMS access was turned off since
+        if (force || System.currentTimeMillis() - lastPruneAt >= THROTTLE_MS) prune(s.smsMonths)
+        if (!hasPermission()) return null
         if (!force && (!s.smsAutoSync || !s.onboardingComplete)) return null
         if (!force && System.currentTimeMillis() - lastRunAt < THROTTLE_MS) return null
         if (!mutex.tryLock()) return null
         _running.value = true
         try {
             lastRunAt = System.currentTimeMillis()
-            val since = if (s.lastSmsSyncAt > 0) s.lastSmsSyncAt else lastRunAt - FIRST_RUN_DAYS * DAY_MS
+            val windowStart = SmsWindow.startMillis(s.smsMonths)
+            val since = maxOf(if (s.lastSmsSyncAt > 0) s.lastSmsSyncAt else windowStart, windowStart)
             val messages = readInbox(since)
             if (messages.isEmpty()) return SmsSyncReport(0, emptyList(), 0, 0)
             val report = apply(messages)
@@ -97,7 +137,7 @@ class SmsAutoSync @Inject constructor(
     }
 
     /**
-     * Reads SMS from the last [months] months again (e.g. after the first 90-day sync missed older ones).
+     * Reads SMS from the last [months] months again (never beyond the SMS window), e.g. after the window grew.
      * Already-saved and deleted entries are skipped; balances only move forward; bills aren't moved by old payments.
      */
     suspend fun rescan(months: Int): SmsSyncReport? {
@@ -105,7 +145,7 @@ class SmsAutoSync @Inject constructor(
         mutex.lock()
         _running.value = true
         try {
-            val since = java.time.LocalDate.now().minusMonths(months.toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val since = SmsWindow.startMillis(minOf(months, settings.current().smsMonths))
             val messages = readInbox(since)
             if (messages.isEmpty()) return SmsSyncReport(0, emptyList(), 0, 0)
             val report = apply(messages, rescan = true)
@@ -316,8 +356,6 @@ class SmsAutoSync @Inject constructor(
     }
 
     private companion object {
-        const val FIRST_RUN_DAYS = 90L
-        const val DAY_MS = 24L * 60 * 60 * 1000
         const val THROTTLE_MS = 30_000L
         const val MAX_MESSAGES = 8000
     }
