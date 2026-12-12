@@ -156,6 +156,8 @@ fun SettingsScreen(
     initialPage: String? = null,
     /** Zerodha Kite sync and holdings import (moved here from the More tab). */
     onOpenKite: () -> Unit = {},
+    /** Shown as the bottom bar's Settings tab: no back arrow on the main list. */
+    asTab: Boolean = false,
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val s by vm.settings.collectAsStateWithLifecycle()
@@ -184,10 +186,11 @@ fun SettingsScreen(
     BackHandler(enabled = page != null) { if (direct) onBack() else pageName = null }
 
     ScreenScaffold(
+        tab = asTab,
         topBar = {
-            AppTopBar(page?.title ?: "Settings", onBack = {
+            AppTopBar(page?.title ?: "Settings", onBack = if (asTab && page == null) null else ({
                 if (page == null || direct) onBack() else pageName = null
-            })
+            }))
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
