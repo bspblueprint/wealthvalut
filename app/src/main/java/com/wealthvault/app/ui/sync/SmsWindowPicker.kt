@@ -20,21 +20,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wealthvault.app.domain.sms.SmsWindow
 
-/** "SMS: last 3 months" button; opens a choice of how many months of SMS are read and shown. */
+/** "SMS: last 3 months" button; opens how many months of SMS are read, and lets you delete older SMS entries. */
 @Composable
-fun SmsWindowButton(months: Int, enabled: Boolean = true, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+fun SmsWindowButton(
+    months: Int,
+    olderCount: Int,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onPick: (Int) -> Unit,
+    onDeleteOlder: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }, enabled = enabled, modifier = modifier) {
         Text("SMS: last ${SmsWindow.label(months)} ▾")
     }
-    if (open) SmsWindowDialog(months, onDismiss = { open = false }, onPick = { open = false; if (it != months) onPick(it) })
+    if (open) {
+        SmsWindowDialog(
+            months, olderCount, onDismiss = { open = false },
+            onPick = { open = false; if (it != months) onPick(it) },
+            onDeleteOlder = { open = false; onDeleteOlder() },
+        )
+    }
 }
 
 @Composable
-fun SmsWindowDialog(months: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+fun SmsWindowDialog(months: Int, olderCount: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit, onDeleteOlder: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Delete $olderCount older SMS " + if (olderCount == 1) "entry?" else "entries?") },
+            text = {
+                Text(
+                    "These are the entries the app added from SMS older than ${SmsWindow.label(months)}. " +
+                        "Entries you added yourself, bank statement rows and loans from friends stay. Your phone's messages aren't touched.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirm = false; onDeleteOlder() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Show SMS from the last") },
+        title = { Text("Read SMS from the last") },
         text = {
             Column {
                 SmsWindow.CHOICES.forEach { m ->
@@ -47,14 +76,20 @@ fun SmsWindowDialog(months: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                     }
                 }
                 Text(
-                    "Only SMS from this period are read. Entries the app added from older SMS are removed. " +
-                        "Entries you added yourself and loans from friends are kept, and your phone's messages are never touched.",
+                    "Only SMS from this period are read; after that, only new messages. Nothing is deleted unless you choose to below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (olderCount > 0) {
+                    Text(
+                        "$olderCount SMS " + (if (olderCount == 1) "entry is" else "entries are") + " older than ${SmsWindow.label(months)}.",
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp),
+                    )
+                    TextButton(onClick = { confirm = true }) { Text("Delete older SMS entries…", color = MaterialTheme.colorScheme.error) }
+                }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }

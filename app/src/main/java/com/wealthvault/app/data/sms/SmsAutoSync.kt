@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -46,8 +47,8 @@ data class SmsSyncReport(val messages: Int, val updated: List<String>, val newTx
 /**
  * Each time the app opens, reads only the SMS that arrived since the last run and updates EPF, NPS,
  * bank balances, the income / spending ledger and regular-bill payments. Nothing older than the SMS window
- * (Settings › SMS, default 3 months) is read, so the first run looks back that far; entries added from SMS
- * that fall outside the window are removed. SMS text is processed in memory and never stored.
+ * (Settings › SMS, default 3 months) is read, so the first run looks back that far. Older entries stay until you
+ * choose to delete them ([deleteOlder]). SMS text is processed in memory and never stored.
  */
 @Singleton
 class SmsAutoSync @Inject constructor(
@@ -74,47 +75,42 @@ class SmsAutoSync @Inject constructor(
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
-    private var lastPruneAt = 0L
-
     /**
-     * Removes entries the app added from SMS that are older than the last [months] months. Never touches the
-     * phone's messages or entries you added yourself. Returns how many were removed.
+     * Deletes the entries the app added from SMS that are older than the SMS window, when you choose to. Never
+     * touches the phone's messages, entries you added yourself, statement rows or loans from friends.
+     * Returns how many were deleted.
      */
-    suspend fun prune(months: Int): Int {
-        lastPruneAt = System.currentTimeMillis()
-        val n = runCatching { repo.deleteSmsTransactionsBefore(SmsWindow.startDay(months, LocalDate.now())) }.getOrDefault(0)
+    suspend fun deleteOlder(): Int {
+        val months = settings.current().smsMonths
+        val n = mutex.withLock { repo.deleteSmsTransactionsBefore(SmsWindow.startDay(months, LocalDate.now())) }
         if (n > 0) refreshWidgets()
         return n
     }
 
-    data class WindowChange(val months: Int, val removed: Int, val added: SmsSyncReport?) {
+    data class WindowChange(val months: Int, val added: SmsSyncReport?) {
         val summary: String
             get() = buildList {
-                add("Showing SMS from the last ${SmsWindow.label(months)}")
-                if (removed > 0) add("removed $removed older SMS " + if (removed == 1) "entry" else "entries")
+                add("Reading SMS from the last ${SmsWindow.label(months)}")
                 if (added?.changed == true) add(added.summary)
             }.joinToString(" · ")
     }
 
     /**
-     * Sets how many months of SMS are read and shown. Older entries from SMS are removed; when the window
-     * grows, SMS from the extra months are read from the phone (entries you deleted stay deleted).
+     * Sets how many months of SMS are read. When the window grows, SMS from the extra months are read from the
+     * phone; already-saved entries and ones you deleted one by one are skipped. Nothing is deleted here.
      */
     suspend fun setWindow(months: Int): WindowChange {
         val m = SmsWindow.clamp(months)
         val before = settings.current().smsMonths
         settings.setSmsMonths(m)
-        val removed = prune(m)
         val added = if (m > before && hasPermission()) rescan(m) else null
-        return WindowChange(m, removed, added)
+        return WindowChange(m, added)
     }
 
     /** [force] = user tapped "Sync now": ignores the auto-sync switch and the 30-second throttle. */
     suspend fun run(force: Boolean = false): SmsSyncReport? {
-        val s = settings.current()
-        // drop entries that have aged out of the window, even if SMS access was turned off since
-        if (force || System.currentTimeMillis() - lastPruneAt >= THROTTLE_MS) prune(s.smsMonths)
         if (!hasPermission()) return null
+        val s = settings.current()
         if (!force && (!s.smsAutoSync || !s.onboardingComplete)) return null
         if (!force && System.currentTimeMillis() - lastRunAt < THROTTLE_MS) return null
         if (!mutex.tryLock()) return null
@@ -220,8 +216,22 @@ class SmsAutoSync @Inject constructor(
             if (t.custom == null && (t.category == TxnCategory.OTHER || t.category == TxnCategory.OTHER_INCOME) && twin.cat != t.cat) repo.setCategories(listOf(id), twin.cat)
             repo.deleteTransaction(twin.id)
         }
+        // rows from an uploaded bank statement: the statement has priority, so a new SMS for the same payment
+        // isn't added again; the statement row only learns the SMS's time and payee
+        val stmtRows = repo.transactionsFlow.first().filter { it.source == com.wealthvault.app.domain.statement.StatementImport.SOURCE_STATEMENT }.toMutableList()
+        var matchedStatement = 0
+        suspend fun statementHas(t: com.wealthvault.app.domain.model.Transaction): Boolean {
+            val twin = com.wealthvault.app.domain.statement.StatementImport.statementTwin(t, stmtRows) ?: return false
+            stmtRows.remove(twin)
+            val merged = com.wealthvault.app.domain.statement.StatementImport.withSms(twin, t)
+            if (merged != twin) repo.save(merged)
+            matchedStatement++
+            return true
+        }
         txns.forEach { p ->
-            if (p.fromBiller) {
+            if (statementHas(p.txn)) {
+                // already in from the statement; bills are still ticked off below
+            } else if (p.fromBiller) {
                 // the bank's own debit SMS for this payment may have been saved by an earlier sync
                 val same = repo.similarDebit(p.txn)
                 if (same != null) {
@@ -272,6 +282,7 @@ class SmsAutoSync @Inject constructor(
             }
         }
 
+        if (matchedStatement > 0) lines += ChangeLine(ChangeLine.Kind.TXN, "$matchedStatement SMS matched your bank statement, not added again")
         if (newTxns > 0) repo.applyAccountFixes(settings.current().ownAccounts, settings.current().transitCards)
         if (lines.isNotEmpty()) {
             _lastChanges.value = SyncChangeSet(

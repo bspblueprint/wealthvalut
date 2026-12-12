@@ -632,11 +632,15 @@ private fun SmsPage(st: AppSettings, vm: SettingsViewModel, syncing: Boolean, on
             Text("Show SMS from the last ${com.wealthvault.app.domain.sms.SmsWindow.label(st.smsMonths)}")
         }
         Text(
-            "Only SMS from this period are read; after that, only new messages. Entries the app added from older SMS are removed.",
+            "Only SMS from this period are read; after that, only new messages. Older SMS entries stay until you delete them here.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
         )
         if (window) {
-            com.wealthvault.app.ui.sync.SmsWindowDialog(st.smsMonths, onDismiss = { window = false }, onPick = { window = false; vm.setSmsMonths(it) })
+            val older by vm.olderSms.collectAsStateWithLifecycle()
+            com.wealthvault.app.ui.sync.SmsWindowDialog(
+                st.smsMonths, older, onDismiss = { window = false },
+                onPick = { window = false; vm.setSmsMonths(it) }, onDeleteOlder = { window = false; vm.deleteOlderSms() },
+            )
         }
     }
     Note("Your own accounts, metro and meal cards, and the balance check are in Settings › Accounts & cards.")
@@ -652,7 +656,8 @@ private fun AccountsPage(st: AppSettings, vm: SettingsViewModel) {
     }
     SectionCard(title = "Bank statement") {
         Note("Download a statement from net banking as CSV, Excel (.xlsx) or the bank's .xls / text file, then import it here. " +
-            "Rows the SMS already added are skipped; payments that never sent an SMS are added, and the closing balance is set. " +
+            "Rows the SMS already added aren't added twice: the statement's date, payee, reference and balance are used, and the SMS time is kept. " +
+            "Payments that never sent an SMS are added, and the closing balance is set. " +
             "The file is read on this phone and not kept.")
         androidx.compose.material3.FilledTonalButton(
             onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*")) },

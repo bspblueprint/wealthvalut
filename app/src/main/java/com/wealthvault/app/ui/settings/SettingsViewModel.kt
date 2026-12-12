@@ -248,9 +248,19 @@ class SettingsViewModel @Inject constructor(
         say("Saved ${own.size} account(s)" + if (n > 0) " · corrected $n past transaction(s)" else "")
     }
     fun smsDenied() = say("SMS permission not granted. If Allow is greyed out: App info → ⋮ → Allow restricted settings.")
-    /** How many months of SMS to read and show; older SMS entries are removed, a longer window reads the extra months. */
+    /** SMS entries older than the SMS window (you can delete them). */
+    val olderSms: StateFlow<Int> = kotlinx.coroutines.flow.combine(repo.transactionsFlow, store.settings) { all, s ->
+        com.wealthvault.app.ui.money.olderSmsCount(all, s.smsMonths, java.time.LocalDate.now())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun deleteOlderSms() = viewModelScope.launch {
+        val n = runCatching { smsSync.deleteOlder() }.getOrElse { say("Couldn't delete: ${it.message}"); return@launch }
+        say(if (n == 0) "No older SMS entries" else "Deleted $n older SMS " + if (n == 1) "entry" else "entries")
+    }
+
+    /** How many months of SMS to read; a longer window reads the extra months. Nothing is deleted. */
     fun setSmsMonths(months: Int) = viewModelScope.launch {
-        transient.update { it.copy(busy = "Updating SMS entries…") }
+        transient.update { it.copy(busy = "Reading SMS…") }
         val r = runCatching { smsSync.setWindow(months) }.getOrElse { say("Couldn't change it: ${it.message}"); return@launch }
         say(r.summary)
     }
