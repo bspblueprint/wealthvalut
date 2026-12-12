@@ -20,7 +20,13 @@ data class FoundEpfoSms(val sms: EpfoSms, val receivedAt: Long?)
  * the query is limited to messages mentioning a balance, and message text is never stored.
  */
 @Singleton
-class EpfoSmsReader @Inject constructor(@ApplicationContext private val context: Context) {
+class EpfoSmsReader @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: com.wealthvault.app.data.prefs.SettingsStore,
+) {
+    /** Start of the SMS window (Settings › SMS): nothing older is read. */
+    private suspend fun windowStart(): Long = com.wealthvault.app.domain.sms.SmsWindow.startMillis(settings.current().smsMonths)
+
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
@@ -30,8 +36,8 @@ class EpfoSmsReader @Inject constructor(@ApplicationContext private val context:
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE),
-            "${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.BODY} LIKE ?",
-            arrayOf("%BALANCE%EPFO%", "%UAN%BALANCE%", "%EPF%BAL%"),
+            "${Telephony.Sms.DATE} > ? AND (${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.BODY} LIKE ? OR ${Telephony.Sms.BODY} LIKE ?)",
+            arrayOf(windowStart().toString(), "%BALANCE%EPFO%", "%UAN%BALANCE%", "%EPF%BAL%"),
             "${Telephony.Sms.DATE} DESC",
         ) ?: return@withContext null
         cursor.use { c ->

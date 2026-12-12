@@ -20,18 +20,24 @@ import javax.inject.Singleton
 data class FoundBankSms(val sms: BankBalanceSms, val receivedAt: Long)
 
 /**
- * Finds the most recent balance message for each bank account in the inbox (last 6 months).
+ * Finds the most recent balance message for each bank account in the inbox (within the SMS window).
  * Runs only on demand; message text is parsed in memory and never stored.
  */
 @Singleton
-class BankSmsReader @Inject constructor(@ApplicationContext private val context: Context) {
+class BankSmsReader @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: com.wealthvault.app.data.prefs.SettingsStore,
+) {
+    /** Start of the SMS window (Settings › SMS): nothing older is read. */
+    private suspend fun windowStart(): Long = com.wealthvault.app.domain.sms.SmsWindow.startMillis(settings.current().smsMonths)
+
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
     suspend fun latestPerAccount(maxMessages: Int = 1500): List<FoundBankSms> = withContext(Dispatchers.IO) {
         if (!hasPermission()) return@withContext emptyList()
-        val since = System.currentTimeMillis() - SIX_MONTHS_MS
+        val since = windowStart()
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
@@ -56,10 +62,10 @@ class BankSmsReader @Inject constructor(@ApplicationContext private val context:
         latest.values.toList()
     }
 
-    /** Money-out transactions (UPI, NACH/ECS, card, net-banking) from the last [days] days, newest first. */
+    /** Money-out transactions (UPI, NACH/ECS, card, net-banking) from the last [days] days (within the SMS window), newest first. */
     suspend fun debitsSince(days: Int = 400, maxMessages: Int = 6000): List<DebitSms> = withContext(Dispatchers.IO) {
         if (!hasPermission()) return@withContext emptyList()
-        val since = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+        val since = maxOf(System.currentTimeMillis() - days * 24L * 60 * 60 * 1000, windowStart())
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
@@ -84,5 +90,4 @@ class BankSmsReader @Inject constructor(@ApplicationContext private val context:
         out
     }
 
-    private companion object { const val SIX_MONTHS_MS = 183L * 24 * 60 * 60 * 1000 }
 }
