@@ -1,0 +1,21 @@
+<resources>
+    <color name="brand_sapphire">#0E3B5C</color>
+    <color name="ic_launcher_background">#0E3B5C</color>
+
+    <style name="Theme.WealthVault" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/brand_sapphire</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="WidgetRingRow">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>
