@@ -399,7 +399,7 @@ class MoneyViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = {}, topCard: @Composable () -> Unit = {}) {
+fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -439,7 +439,6 @@ fun MoneyScreen(vm: MoneyViewModel = hiltViewModel(), onOpenBills: () -> Unit = 
                     MoneyTabs(if (v.tab == 0) 0 else 2) { i -> if (i == 1) onOpenBills() else vm.setTab(if (i == 0) 0 else 1) }
                 }
                 if (!vm.hasPermission()) item(key = "perm") { PermissionCard(onAllow = sync) }
-                if (v.tab == 0) item(key = "invest-surplus") { topCard() }
                 if (v.tab == 0) transactionsTab(ui, vm) { editing = it } else insightsTab(ui, vm) { editing = it }
             }
         }

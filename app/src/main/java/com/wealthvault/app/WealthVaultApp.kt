@@ -30,5 +30,14 @@ class WealthVaultApp : Application() {
             com.wealthvault.app.data.reminder.ReminderScheduler.schedule(this)
             com.wealthvault.app.data.reminder.ReminderScheduler.runNow(this)
         }
+        // the trial Invest tab was removed: stop its price-alert check and clear what it saved
+        runCatching { removeInvestTrialLeftovers() }
+    }
+
+    private fun removeInvestTrialLeftovers() {
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("invest-price-alerts")
+        java.io.File(filesDir, "invest.json").delete()
+        java.io.File(filesDir, "invest.json.tmp").delete()
+        getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel("invest_price_alerts")
     }
 }

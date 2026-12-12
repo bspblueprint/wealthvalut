@@ -89,8 +89,6 @@ object Routes {
     const val MONEY = "money"
     const val MORE = "more"
     const val FOREIGN = "foreign"
-    /** Trial Invest tab (surplus, watchlist, risk quiz, price alerts, Zerodha). */
-    const val INVEST = "invest"
 
     fun portfolio(cls: String? = null, tab: Int? = null) =
         "portfolio" + listOfNotNull(cls?.let { "cls=$it" }, tab?.let { "tab=$it" }).joinToString("&").let { if (it.isEmpty()) "" else "?$it" }
@@ -111,7 +109,6 @@ private val tabs = listOf(
     // Goals in the centre
     Tab(Routes.GOALS, "Goals", Icons.Filled.Flag),
     Tab(Routes.MONEY, "Money", Icons.Filled.SwapVert),
-    Tab(Routes.INVEST, "Invest", Icons.AutoMirrored.Filled.ShowChart),
     // was "More": now opens Settings straight away (Insurance and Foreign investments moved to the Wealth tab)
     Tab(Routes.MORE, "Settings", Icons.Filled.Settings),
 )
@@ -196,11 +193,7 @@ fun AppNavigation(nav: NavHostController = rememberNavController()) {
                 com.wealthvault.app.ui.money.MoneyHost(
                     onAddBill = { category -> nav.navigate(Routes.editor(EditorKind.EXPENSE, category.name)) },
                     onEditBill = { id -> nav.navigate(Routes.editor(EditorKind.EXPENSE, "_", id)) },
-                    onOpenInvest = { goTab(Routes.INVEST) },
                 )
-            }
-            composable(Routes.INVEST) {
-                com.wealthvault.app.ui.invest.InvestScreen(onOpenKite = { nav.navigate(Routes.KITE) })
             }
             composable(Routes.MORE) {
                 SettingsScreen(onBack = {}, asTab = true, onOpenKite = { nav.navigate(Routes.KITE) })
