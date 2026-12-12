@@ -26,7 +26,7 @@ object MoneyNav {
 
 /** The Money tab: Transactions · Bills · Insights. Bills is the regular-expenses page shown inside it. */
 @Composable
-fun MoneyHost(onAddBill: (ExpenseCategory) -> Unit, onEditBill: (Long) -> Unit) {
+fun MoneyHost(onAddBill: (ExpenseCategory) -> Unit, onEditBill: (Long) -> Unit, onOpenInvest: () -> Unit = {}) {
     val vm: MoneyViewModel = hiltViewModel()
     var bills by rememberSaveable { mutableStateOf(false) }
     val req by MoneyNav.request.collectAsState()
@@ -45,6 +45,6 @@ fun MoneyHost(onAddBill: (ExpenseCategory) -> Unit, onEditBill: (Long) -> Unit) 
             tabs = { MoneyTabs(1) { i -> if (i != 1) { bills = false; vm.setTab(if (i == 0) 0 else 1) } } },
         )
     } else {
-        MoneyScreen(vm, onOpenBills = { bills = true })
+        MoneyScreen(vm, onOpenBills = { bills = true }, topCard = { com.wealthvault.app.ui.invest.InvestSurplusCard(onOpenInvest) })
     }
 }
