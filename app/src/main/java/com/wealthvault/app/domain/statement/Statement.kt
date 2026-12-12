@@ -309,12 +309,16 @@ object StatementImport {
             if (m != null) {
                 pool.remove(m.txn)
                 matched += m
-                // the entry already here gets what the statement knows and it doesn't
-                val withMore = m.txn.copy(
-                    details = TxnDetails.merge(m.txn.details, rowDetails(r, rowInfo)),
-                    merchant = m.txn.merchant.ifBlank { payee(r.narration) },
-                    accountLast4 = m.txn.accountLast4 ?: last4,
-                )
+                val withMore = if (m.txn.source == Transaction.SOURCE_MANUAL) {
+                    // an entry you added: only fill in what it doesn't have
+                    m.txn.copy(
+                        details = TxnDetails.merge(m.txn.details, rowDetails(r, rowInfo)),
+                        merchant = m.txn.merchant.ifBlank { payee(r.narration) },
+                        accountLast4 = m.txn.accountLast4 ?: last4,
+                    )
+                } else {
+                    preferStatement(m.txn, r, rowDetails(r, rowInfo), last4, rules, own)
+                }
                 if (withMore != m.txn && m.txn.id != 0L) enriched[m.txn.id] = withMore
                 return@forEach
             }
@@ -340,6 +344,69 @@ object StatementImport {
             else account.copy(currentValue = bal, updatedAt = end, extras = account.extras - X.BALANCE_EST)
         }
         return StatementPlan(out, matched.size, update, matched, enriched.values.toList())
+    }
+
+    /**
+     * An SMS (or app-notification) entry meets its statement row: the statement wins on date, payee, reference,
+     * mode and balance after; the SMS keeps its time and sender, and its payee is kept as "SMS payee".
+     * A category you chose stays; an uncategorised ("Other") entry takes the statement's category.
+     */
+    fun preferStatement(t: Transaction, r: StatementRow, rowDetails: String, last4: String?, rules: Map<String, Cat>, own: Set<String>): Transaction {
+        val stmtPayee = payee(r.narration).takeIf { p -> p.count(Char::isLetter) >= 3 }
+        val sms = TxnDetails.decode(t.details)
+        val row = TxnDetails.decode(rowDetails) - TxnDetails.VIA
+        val extra = buildMap<String, String> {
+            put(TxnDetails.ALSO, "Statement")
+            if (stmtPayee != null && t.merchant.isNotBlank() && !t.merchant.equals(stmtPayee, true)) put(TxnDetails.SMS_PAYEE, t.merchant)
+        }
+        val details = TxnDetails.encode(sms + row + extra)
+        val uncategorised = t.custom == null && (t.category == TxnCategory.OTHER || t.category == TxnCategory.OTHER_INCOME)
+        val newCat = if (!uncategorised) t.cat else {
+            val payeeName = stmtPayee ?: t.merchant
+            rules[merchantKey(payeeName)]
+                ?: Cat(if (OwnAccounts.isTransfer(last4, r.narration, own)) TxnCategory.SELF_TRANSFER else TxnCategorizer.categorize(r.direction, r.narration, payeeName))
+        }
+        return t.withCat(newCat).copy(
+            date = r.date,
+            merchant = stmtPayee ?: t.merchant,
+            accountLast4 = last4 ?: t.accountLast4,
+            details = details,
+        )
+    }
+
+    /**
+     * A statement row already saved for this new SMS payment: same direction and amount, and either the same
+     * reference (up to a week apart) or the same account within 2 days. Then the SMS isn't added again.
+     */
+    fun statementTwin(t: Transaction, rows: List<Transaction>): Transaction? = rows.asSequence()
+        .filter { it.source == SOURCE_STATEMENT && it.direction == t.direction && abs(it.amount - t.amount) < 0.01 }
+        .mapNotNull { s ->
+            val days = abs(ChronoUnit.DAYS.between(s.date, t.date))
+            val a = t.info[TxnDetails.REF]
+            val b = s.info[TxnDetails.REF]
+            val sameRef = a != null && b != null && (a.equals(b, true) || a.endsWith(b, true) || b.endsWith(a, true))
+            val ok = when {
+                sameRef -> days <= 7
+                a != null && b != null -> false
+                OwnAccounts.same(s.accountLast4, t.accountLast4) -> days <= 2
+                else -> false
+            }
+            if (ok) s to ((if (sameRef) 0L else 100L) + days) else null
+        }
+        .minByOrNull { it.second }?.first
+
+    /** The statement row keeps its values (it has priority) and learns the SMS's time, sender and payee. */
+    fun withSms(stmt: Transaction, sms: Transaction): Transaction {
+        val s = TxnDetails.decode(sms.details)
+        val extra = buildMap<String, String> {
+            put(TxnDetails.ALSO, "SMS")
+            s[TxnDetails.TIME]?.let { put(TxnDetails.TIME, it) }
+            if (sms.merchant.isNotBlank() && !sms.merchant.equals(stmt.merchant, true)) put(TxnDetails.SMS_PAYEE, sms.merchant)
+        }
+        return stmt.copy(
+            details = TxnDetails.encode(TxnDetails.decode(stmt.details) + (s - TxnDetails.VIA).filterKeys { it !in TxnDetails.decode(stmt.details) } + extra),
+            accountLast4 = stmt.accountLast4 ?: sms.accountLast4,
+        )
     }
 
     private fun rowDetails(r: StatementRow, info: Map<String, String>): String =

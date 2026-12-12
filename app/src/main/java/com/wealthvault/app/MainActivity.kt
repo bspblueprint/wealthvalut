@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -99,7 +100,11 @@ class MainActivity : FragmentActivity() {
             }
             WealthVaultTheme(dark = dark, black = mode == "BLACK") {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Root(sessionVm)
+                    // edge-to-edge turns off adjustResize, so lift every screen above the on-screen keyboard here;
+                    // scrolling screens then keep the focused text box in view
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().imePadding()) {
+                        Root(sessionVm)
+                    }
                 }
             }
         }

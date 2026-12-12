@@ -16,6 +16,10 @@ object TxnDetails {
     const val BALANCE = "bal"
     const val TIME = "time"
     const val VIA = "via"
+    /** The other record of the same payment: "Statement" on an SMS entry a statement row matched, "SMS" on a statement row an SMS matched. */
+    const val ALSO = "also"
+    /** The payee the SMS named, kept when the statement's payee replaced it. */
+    const val SMS_PAYEE = "smspayee"
 
     private val MODES = listOf(
         "UPI" to Regex("""\bUPI\b""", RegexOption.IGNORE_CASE),
@@ -80,6 +84,9 @@ object TxnDetails {
 
     fun decode(s: String?): Map<String, String> =
         s.orEmpty().split(';').mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { i -> p.substring(0, i) to p.substring(i + 1) } }.toMap()
+
+    /** [first]'s values win; [second] fills the keys [first] doesn't have. */
+    fun prefer(first: String, second: String): String = merge(first, second)
 
     /** Adds what [extra] knows that [base] doesn't (never overwrites). */
     fun merge(base: String, extra: String): String {
