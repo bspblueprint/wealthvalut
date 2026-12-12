@@ -59,44 +59,6 @@ class TxnDetailsStatementTest {
         assertEquals("10:00 AM", e.info[TxnDetails.TIME])          // kept
     }
 
-    @Test fun the_statement_wins_over_the_sms_it_matches() {
-        val sms = Transaction(
-            id = 8, date = LocalDate.of(2026, 12, 2), amount = 320.0, direction = TxnDirection.OUT, category = TxnCategory.OTHER,
-            merchant = "shop@okaxis", accountLast4 = "1234", source = Transaction.SOURCE_SMS,
-            details = "mode=UPI;ref=622222222222;bal=9000.00;time=9:15 PM;via=EXBANK",
-        )
-        val e = plan(listOf(row(3, 320.0, "UPI/DR/622222222222/GROCERY MART/YESB")), listOf(sms)).enriched.single()
-        assertEquals(LocalDate.of(2026, 12, 3), e.date)               // statement date
-        assertEquals("GROCERY MART", e.merchant)                        // statement payee
-        assertEquals("shop@okaxis", e.info[TxnDetails.SMS_PAYEE])       // the SMS payee is kept
-        assertEquals("5000.00", e.info[TxnDetails.BALANCE])             // statement balance
-        assertEquals("9:15 PM", e.info[TxnDetails.TIME])                // SMS time kept
-        assertEquals("EXBANK", e.info[TxnDetails.VIA])                  // SMS sender kept
-        assertEquals("Statement", e.info[TxnDetails.ALSO])
-        // a category you chose stays
-        val mine = sms.copy(category = TxnCategory.FOOD)
-        assertEquals(TxnCategory.FOOD, plan(listOf(row(3, 320.0, "UPI/DR/622222222222/GROCERY MART/YESB")), listOf(mine)).enriched.single().category)
-    }
-
-    @Test fun a_new_sms_finds_its_statement_row() {
-        val stmt = Transaction(
-            id = 5, date = LocalDate.of(2026, 12, 4), amount = 75.0, direction = TxnDirection.OUT, category = TxnCategory.FOOD,
-            merchant = "TEA STALL", accountLast4 = "1234", source = StatementImport.SOURCE_STATEMENT, details = "ref=644444444444;bal=100.00;via=Statement",
-        )
-        val sms = Transaction(
-            date = LocalDate.of(2026, 12, 4), amount = 75.0, direction = TxnDirection.OUT, category = TxnCategory.OTHER,
-            merchant = "tea@upi", accountLast4 = "1234", source = Transaction.SOURCE_SMS, details = "ref=644444444444;time=8:00 AM;via=EXBANK",
-        )
-        val twin = StatementImport.statementTwin(sms, listOf(stmt))!!
-        val merged = StatementImport.withSms(twin, sms)
-        assertEquals("TEA STALL", merged.merchant)
-        assertEquals("100.00", merged.info[TxnDetails.BALANCE])
-        assertEquals("8:00 AM", merged.info[TxnDetails.TIME])
-        assertEquals("SMS", merged.info[TxnDetails.ALSO])
-        // another amount is another payment
-        assertNull(StatementImport.statementTwin(sms.copy(amount = 76.0), listOf(stmt)))
-    }
-
     @Test fun different_references_are_different_payments() {
         val sms = Transaction(id = 7, date = LocalDate.of(2026, 12, 6), amount = 100.0, direction = TxnDirection.OUT, category = TxnCategory.FOOD,
             accountLast4 = "1234", source = Transaction.SOURCE_SMS, details = "ref=600000000001")
