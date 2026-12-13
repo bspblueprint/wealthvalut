@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.READ_SMS" />
     <!-- payment reminders, 1–2 days before -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets the app hand a downloaded update (Settings › App updates) to Android's installer; you confirm each install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- lets "Open Kite" find the Zerodha Kite app (Android 11+ package visibility) -->
     <queries>
@@ -59,6 +61,17 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- shares a downloaded update file with Android's installer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
         <!-- rows of the upcoming-payments widget -->
         <service

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Settings › App updates downloads the new APK here before Android's installer opens it -->
+    <cache-path name="updates" path="updates/" />
+</paths>

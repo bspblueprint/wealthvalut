@@ -99,11 +99,19 @@ import com.wealthvault.app.auth.BiometricGate
 import com.wealthvault.app.core.format.Money
 import com.wealthvault.app.core.format.Dates
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.wealthvault.app.data.update.UpdateUi
 import com.wealthvault.app.data.prefs.AppSettings
 import com.wealthvault.app.domain.model.FormCodec
 import com.wealthvault.app.domain.statement.StatementImport
 import com.wealthvault.app.ui.components.AppTopBar
 import com.wealthvault.app.ui.components.KeyValueRow
+import com.wealthvault.app.ui.components.LabeledValue
+import com.wealthvault.app.ui.components.Pill
 import com.wealthvault.app.ui.components.PasswordDialog
 import com.wealthvault.app.ui.components.ScreenScaffold
 import com.wealthvault.app.ui.components.SectionCard
@@ -126,6 +134,7 @@ private enum class Page(val title: String) {
     RATES("Rates & budget"),
     KITE("Zerodha Kite"),
     BACKUP("Backup & restore"),
+    UPDATES("App updates"),
     ABOUT("About"),
 }
 
@@ -232,6 +241,7 @@ fun SettingsScreen(
                             onExport = { exportLauncher.launch(vm.suggestedFileName()) },
                             onImport = { importLauncher.launch(arrayOf("*/*")) },
                         )
+                        Page.UPDATES -> UpdatesPage()
                         Page.ABOUT -> AboutPage()
                     }
                     Spacer(Modifier.height(24.dp))
@@ -369,6 +379,8 @@ private fun MainPage(st: AppSettings, vm: SettingsViewModel, open: (Page) -> Uni
             if (st.lastBackupAt > 0) "Last export ${dateFmt.format(Date(st.lastBackupAt))}" else "Never exported",
             subtitleColor = if (st.lastBackupAt == 0L) MaterialTheme.colorScheme.error else null,
         ) { open(Page.BACKUP) }
+        Divider()
+        UpdatesRow { open(Page.UPDATES) }
         Divider()
         NavRow(Icons.Filled.Info, Tint.Slate, "About", "Version ${BuildConfig.VERSION_NAME} · on this phone only") { open(Page.ABOUT) }
     }
@@ -1290,4 +1302,122 @@ private fun RemindersPage(st: AppSettings, vm: SettingsViewModel) {
     }
     OutlinedButton(onClick = { allowed = vm.canNotify(); vm.checkRemindersNow() }, modifier = Modifier.fillMaxWidth()) { Text("Check now") }
     Note("Each payment is reminded once per chosen day. On the lock screen the notification hides names and amounts. Mark it paid in Money › Bills (or let the bank SMS tick it off) and it drops out of the list.")
+}
+
+// ====================================================================== app updates from GitHub
+
+/** The row on the main list: says when a newer build is waiting. */
+@Composable
+private fun UpdatesRow(onClick: () -> Unit) {
+    val vm = hiltViewModel<UpdateViewModel>()
+    val u by vm.ui.collectAsStateWithLifecycle()
+    NavRow(
+        Icons.Filled.SystemUpdate, Tint.Teal, "App updates",
+        when {
+            !u.status.configured -> "Update from GitHub: not set up"
+            u.noRelease -> "Version ${BuildConfig.VERSION_NAME} · nothing published on GitHub yet"
+            u.available -> "Version ${u.latest?.versionName} is ready to install"
+            u.latest != null -> "You have the newest version"
+            else -> "Update from GitHub"
+        },
+        subtitleColor = if (u.available) Tint.Green else null,
+        onClick = onClick,
+    )
+}
+
+/** Finds the newest build on GitHub and hands it to Android's installer. */
+@Composable
+private fun UpdatesPage() {
+    val vm = hiltViewModel<UpdateViewModel>()
+    val u: UpdateUi by vm.ui.collectAsStateWithLifecycle()
+    val s = u.status
+    var token by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Filled.SystemUpdate, Tint.Teal)
+            Spacer(Modifier.width(12.dp))
+            Text("Update from GitHub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            when {
+                u.busy && u.progress == null -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                !s.configured -> Pill("Not set up", MaterialTheme.colorScheme.onSurfaceVariant)
+                u.available -> Pill("Update ready", Tint.Green)
+                u.latest != null -> Pill("Up to date", MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!s.configured) {
+            KeyValueRow("On this phone", BuildConfig.VERSION_NAME)
+            Text(
+                "Each new build is published privately on GitHub. With a read-only GitHub token the app finds it, downloads it and opens Android's installer for you. Your data stays.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                "Make the token on github.com: Settings › Developer settings › Fine-grained tokens › Generate new token. " +
+                    "Resource owner bspblueprint, Only select repositories › wealthvalut, Permissions › Contents › Read-only. Copy it and paste it here. " +
+                    "A token you already made for another app works too once wealthvalut is added to its repositories.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
+            )
+            OutlinedTextField(
+                value = token, onValueChange = { token = it.trim() }, singleLine = true, label = { Text("GitHub token") },
+                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { show = !show }) {
+                        Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (show) "Hide" else "Show")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Button(onClick = { vm.saveToken(token); token = "" }, enabled = token.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Save and check") }
+            u.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                LabeledValue("On this phone", BuildConfig.VERSION_NAME, Modifier.weight(1f))
+                LabeledValue(
+                    "Newest on GitHub",
+                    u.latest?.versionName ?: when { u.busy -> "Checking…"; u.noRelease -> "None yet"; else -> "–" },
+                    Modifier.weight(1f), alignEnd = true,
+                )
+            }
+            u.latest?.notes?.takeIf { u.available && it.isNotBlank() }?.let {
+                Text(it.take(400), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            }
+            u.progress?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) }
+            u.note?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall,
+                    color = if (u.keyMismatch) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    u.file != null && !u.keyMismatch && u.available -> Button(onClick = vm::install, enabled = !u.busy) { Text("Install") }
+                    u.available && !u.keyMismatch -> Button(onClick = { vm.downloadAndInstall() }, enabled = !u.busy) { Text("Download and install") }
+                    else -> {}
+                }
+                OutlinedButton(onClick = { vm.checkNow() }, enabled = !u.busy) { Text("Check now") }
+            }
+        }
+    }
+    if (s.configured) {
+        Group {
+            SwitchRow(null, Tint.Teal, "Check when the app opens", "Shows a dot on the Settings tab when a newer build is on GitHub", s.autoCheck) { vm.setAutoCheck(it) }
+            Divider()
+            NavRow(Icons.Filled.Key, Tint.Slate, "Remove token", "Token ${s.maskedToken}", chevron = false) { confirmRemove = true }
+        }
+    }
+    Note(
+        "The token is kept encrypted on this phone and sent only to GitHub. It can read this app's builds and code, nothing else, and can't change anything. " +
+            "Android asks you to confirm every install, and an update goes over the app you have only when it's signed with the same key, so your data stays.",
+    )
+
+    if (confirmRemove) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove the GitHub token?") },
+        text = { Text("The app stops checking GitHub for updates. You can paste a token again any time.") },
+        confirmButton = { TextButton(onClick = { confirmRemove = false; vm.removeToken() }) { Text("Remove") } },
+        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+    )
 }

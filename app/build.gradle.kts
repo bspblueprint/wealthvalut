@@ -19,13 +19,15 @@ android {
         applicationId = "com.wealthvault.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Each GitHub build gets a higher version code, so Android treats it as an update
+        // (and Settings › App updates can tell a newer build from the one on the phone).
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // A fixed signing key lets new builds install over old ones without losing data.
-    // CI provides it through environment variables (see .github/workflows/android.yml).
+    // CI provides it through environment variables (see .github/workflows/build.yml).
     val keystorePath = System.getenv("KEYSTORE_PATH")
     val storePass = System.getenv("KEYSTORE_PASSWORD").orEmpty()
     // KEY_ALIAS / KEY_PASSWORD may be left unset: the keystore's (only) key is used, with the keystore password
@@ -35,6 +37,14 @@ android {
             file(path).inputStream().use { input -> ks.load(input, storePass.toCharArray()) }
             ks.aliases().toList().firstOrNull { name -> ks.isKeyEntry(name) }
         }.getOrNull()
+    }
+    // A key that is set but can't be opened stops the build, so a build is never quietly left
+    // unsigned or signed with another key (which couldn't install over the app on the phone).
+    if (keystorePath != null && alias == null) {
+        throw GradleException(
+            if (storePass.isEmpty()) "KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is empty"
+            else "The key in KEYSTORE_BASE64 doesn't open with KEYSTORE_PASSWORD (or holds no key)",
+        )
     }
     val appSigning = if (keystorePath != null && file(keystorePath).exists() && alias != null) {
         println("Signing with key alias '" + alias + "'")
