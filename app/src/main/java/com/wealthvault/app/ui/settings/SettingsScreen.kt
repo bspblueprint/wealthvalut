@@ -1315,6 +1315,7 @@ private fun UpdatesRow(onClick: () -> Unit) {
         Icons.Filled.SystemUpdate, Tint.Teal, "App updates",
         when {
             !u.status.configured -> "Update from GitHub: not set up"
+            u.noRelease -> "Version ${BuildConfig.VERSION_NAME} · nothing published on GitHub yet"
             u.available -> "Version ${u.latest?.versionName} is ready to install"
             u.latest != null -> "You have the newest version"
             else -> "Update from GitHub"
@@ -1347,6 +1348,7 @@ private fun UpdatesPage() {
             }
         }
         if (!s.configured) {
+            KeyValueRow("On this phone", BuildConfig.VERSION_NAME)
             Text(
                 "Each new build is published privately on GitHub. With a read-only GitHub token the app finds it, downloads it and opens Android's installer for you. Your data stays.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
@@ -1372,7 +1374,11 @@ private fun UpdatesPage() {
         } else {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 LabeledValue("On this phone", BuildConfig.VERSION_NAME, Modifier.weight(1f))
-                LabeledValue("Newest on GitHub", u.latest?.versionName ?: "–", Modifier.weight(1f), alignEnd = true)
+                LabeledValue(
+                    "Newest on GitHub",
+                    u.latest?.versionName ?: when { u.busy -> "Checking…"; u.noRelease -> "None yet"; else -> "–" },
+                    Modifier.weight(1f), alignEnd = true,
+                )
             }
             u.latest?.notes?.takeIf { u.available && it.isNotBlank() }?.let {
                 Text(it.take(400), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))

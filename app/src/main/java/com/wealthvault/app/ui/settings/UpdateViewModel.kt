@@ -65,12 +65,12 @@ class UpdateViewModel @Inject constructor(private val updater: Updater) : ViewMo
             val have = state.value.installedVersion
             state.update {
                 it.copy(
-                    busy = false, latest = info,
+                    busy = false, latest = info, noRelease = false,
                     note = if (info.versionCode > have) "Version ${info.versionName} is ready to download." else "You have the newest version.",
                 )
             }
         }.onFailure { e ->
-            state.update { it.copy(busy = false, note = e.message ?: "Couldn't reach GitHub") }
+            state.update { it.copy(busy = false, latest = null, noRelease = e is com.wealthvault.app.data.update.NoReleaseYet, note = e.message ?: "Couldn't reach GitHub") }
         }
     }
 

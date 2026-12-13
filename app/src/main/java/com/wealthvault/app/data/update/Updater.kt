@@ -33,6 +33,9 @@ import javax.inject.Singleton
 /** The private repository WealthVault's own builds are published to as GitHub Releases. */
 const val UPDATE_REPO = "bspblueprint/wealthvalut"
 
+/** The token works, but no build of main has been published as a release yet. */
+class NoReleaseYet : IOException("Nothing is published on GitHub yet. The first release appears after the update pull request is merged and main finishes building.")
+
 /** One published build: its version, notes and the APK file for this kind of build (release or debug). */
 data class ReleaseInfo(
     val versionCode: Int,
@@ -65,6 +68,8 @@ data class UpdateUi(
     val note: String? = null,
     /** The downloaded file is signed with another key, so Android would refuse it. */
     val keyMismatch: Boolean = false,
+    /** The last check found the repository but no published build. */
+    val noRelease: Boolean = false,
 ) {
     val available: Boolean get() = latest != null && latest.versionCode > installedVersion
 }
@@ -167,10 +172,10 @@ class Updater @Inject constructor(@ApplicationContext private val context: Conte
                 200 -> ReleaseParser.latest(body, debugApp) ?: throw IOException("The newest release on GitHub has no app file yet")
                 401 -> throw IOException("GitHub didn't accept the token. It may have expired; make a new one and paste it here.")
                 // GitHub answers 404 both when the token can't see the repository and when it has no release yet
-                403, 404 -> throw IOException(
-                    if (canSeeRepo()) "No build has been published on GitHub yet. The first one appears after the next build of main."
-                    else "The token can't see the wealthvalut repository. Give it read access to Contents for that repository.",
-                )
+                403, 404 -> {
+                    if (canSeeRepo()) throw NoReleaseYet()
+                    throw IOException("The token can't see the wealthvalut repository. Give it read access to Contents for that repository.")
+                }
                 else -> throw IOException("GitHub answered ${r.code}. Try again later.")
             }
         }
