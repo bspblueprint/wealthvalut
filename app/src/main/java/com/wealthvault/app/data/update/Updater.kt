@@ -166,11 +166,20 @@ class Updater @Inject constructor(@ApplicationContext private val context: Conte
             when (r.code) {
                 200 -> ReleaseParser.latest(body, debugApp) ?: throw IOException("The newest release on GitHub has no app file yet")
                 401 -> throw IOException("GitHub didn't accept the token. It may have expired; make a new one and paste it here.")
-                403, 404 -> throw IOException("The token can't see the wealthvalut releases. Give it read access to Contents for that repository.")
+                // GitHub answers 404 both when the token can't see the repository and when it has no release yet
+                403, 404 -> throw IOException(
+                    if (canSeeRepo()) "No build has been published on GitHub yet. The first one appears after the next build of main."
+                    else "The token can't see the wealthvalut repository. Give it read access to Contents for that repository.",
+                )
                 else -> throw IOException("GitHub answered ${r.code}. Try again later.")
             }
         }
     }
+
+    /** True when the token can read the repository itself (so a 404 on releases means none is published yet). */
+    private fun canSeeRepo(): Boolean = runCatching {
+        http.newCall(request("https://api.github.com/repos/$UPDATE_REPO", "application/vnd.github+json")).execute().use { it.code == 200 }
+    }.getOrDefault(false)
 
     /**
      * Downloads the build's APK into the app's cache. GitHub sends the file from its storage
