@@ -146,6 +146,10 @@ fun AppNavigation(nav: NavHostController = rememberNavController()) {
     }
     // while typing, the tab bar steps aside so the text box has the room above the keyboard
     val typing = WindowInsets.isImeVisible
+    // Settings › App updates: a quiet check for a newer build when the app opens (only with a saved token)
+    val updates = androidx.hilt.navigation.compose.hiltViewModel<com.wealthvault.app.ui.settings.UpdateViewModel>()
+    val updateUi by updates.ui.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { updates.checkOnOpen() }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -154,7 +158,16 @@ fun AppNavigation(nav: NavHostController = rememberNavController()) {
                     NavigationBarItem(
                         selected = current == tab.route,
                         onClick = { goTab(tab.navigateTo) },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        icon = {
+                            if (tab.route == Routes.MORE && updateUi.available) {
+                                // a newer build is waiting on GitHub
+                                androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge() }) {
+                                    Icon(tab.icon, contentDescription = tab.label + ", update ready")
+                                }
+                            } else {
+                                Icon(tab.icon, contentDescription = tab.label)
+                            }
+                        },
                         label = { Text(tab.label) },
                     )
                 }

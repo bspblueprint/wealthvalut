@@ -1,5 +1,8 @@
 name: Build APK
 on: [push, workflow_dispatch]
+# "contents: write" lets a build on main publish itself as a private GitHub Release for in-app updates.
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,8 +24,37 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/k.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/k.jks" >> "$GITHUB_ENV"
       - run: gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace
+      # Shows which key signed the release APK (the certificate's public fingerprint, not the key).
+      - name: Check signing key
+        run: |
+          set -e
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          if "$SIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt" 2>&1; then
+            grep -E "certificate DN|SHA-256" "$RUNNER_TEMP/certs.txt" | head -2 | tee "$RUNNER_TEMP/cert.txt"
+            if grep -q "CN=Android Debug" "$RUNNER_TEMP/cert.txt"; then echo "SIGN=throwaway" >> "$GITHUB_ENV"; else echo "SIGN=fixed" >> "$GITHUB_ENV"; fi
+          else
+            echo "The release APK is not signed (no keystore secrets)"
+            echo "SIGN=none" >> "$GITHUB_ENV"
+          fi
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: wealthvault-apks
           path: app/build/outputs/apk/**/*.apk
+      # Publishes this build as a private GitHub Release, which Settings › App updates reads.
+      # Only builds of main signed with the permanent key are published, so every release
+      # installs over the app on the phone and keeps its data.
+      - name: Publish release for in-app updates
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          if [ "$SIGN" != "fixed" ]; then echo "::warning::Not published: the release APK isn't signed with the permanent key"; exit 0; fi
+          V="1.0.${GITHUB_RUN_NUMBER}"
+          cp "$(ls app/build/outputs/apk/release/*.apk | head -1)" "$RUNNER_TEMP/wealthvault-$V.apk"
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/wealthvault-$V-debug.apk"
+          { git log -1 --pretty=%s; echo; echo "signing: $SIGN"; grep "SHA-256" "$RUNNER_TEMP/cert.txt" | head -1 | sed 's/^.*SHA-256 digest: /certificate SHA-256: /'; } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$V" "$RUNNER_TEMP/wealthvault-$V.apk" "$RUNNER_TEMP/wealthvault-$V-debug.apk" \
+            --title "WealthVault $V" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest

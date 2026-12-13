@@ -126,6 +126,15 @@ Reading bank app notifications is optional and off by default.
 
 > Keep the same keystore forever. An APK signed with a different key can't install over the existing app.
 
+### Updates from inside the app
+Every build of `main` that is signed with the permanent key is published as a private GitHub Release
+(`v1.0.<build number>`, with the normal and the debug APK). In the app, **Settings › App updates** reads the
+newest release with a fine-grained GitHub token you make yourself (Resource owner `bspblueprint`, Only select
+repositories › `wealthvalut`, Permissions › Contents › Read-only) and paste there. The app downloads the APK,
+checks it is signed with the same key, and opens Android's installer; you confirm every install, and your data
+stays. The token is kept encrypted on the phone (Android Keystore) and sent only to api.github.com.
+The version code is the GitHub build number, so each build counts as newer than the last.
+
 ### With Android Studio
 Open the project in Android Studio (Ladybug 2024.2 or newer, JDK 17), let Gradle sync, and run **app**.
 
