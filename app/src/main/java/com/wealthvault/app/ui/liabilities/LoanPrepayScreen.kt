@@ -200,12 +200,6 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                     }
                 }
 
-                // ---- month-by-month table of the plan
-                if (!ui.plan.isEmpty) {
-                    val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
-                    if (lines.isNotEmpty()) SectionCard(title = "Month by month") { ScheduleTable(lines, ::m) }
-                }
-
                 // ---- higher EMI
                 SectionCard(title = "Pay a higher EMI") {
                     var text by remember(ui.plan.newEmi) { mutableStateOf(ui.plan.newEmi?.let { Math.round(it).toString() } ?: "") }
@@ -227,6 +221,14 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                         label = { Text("New EMI") }, prefix = { Text("₹ ") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                     )
+                    // month-by-month table of the plan, right under the EMI box
+                    if (!ui.plan.isEmpty) {
+                        val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
+                        if (lines.isNotEmpty()) {
+                            Text("Month by month", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                            ScheduleTable(lines, ::m)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Starting", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -362,50 +364,47 @@ private fun PaySchedule(runs: List<PayRun>, m: (Double) -> String) {
     }
 }
 
-/** Month | EMI | Change | Part payment; rows where the EMI changes or a part payment is made are highlighted. */
+/** Month | EMI | Part payment | Principal | Interest; months where the EMI changes or a part payment is made are bold. */
 @Composable
 private fun ScheduleTable(lines: List<ScheduleLine>, m: (Double) -> String) {
     var showAll by remember(lines.size) { mutableStateOf(false) }
-    val shown = if (showAll || lines.size <= 12) lines else lines.take(12)
-    val head = MaterialTheme.typography.labelMedium
+    val shown = if (showAll || lines.size <= 6) lines else lines.take(6)
+    val head = MaterialTheme.typography.labelSmall
     val body = MaterialTheme.typography.bodySmall
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    ScheduleRow("Month", "EMI", "Change", "Part payment", head, dim, dim, false)
+    val text = MaterialTheme.colorScheme.onSurface
+    ScheduleRow(listOf("Month", "EMI", "Part pay", "Principal", "Interest"), head, listOf(dim, dim, dim, dim, dim), bold = false)
     HorizontalDivider()
     shown.forEach { l ->
-        val changed = kotlin.math.abs(l.change) >= 1.0
-        val change = when {
-            l.isLast && lines.size > 1 -> "last EMI"
-            !changed -> "—"
-            l.change > 0 -> "+" + m(l.change)
-            else -> "−" + m(-l.change)
-        }
-        val color = when {
-            l.isLast || !changed -> dim
-            l.change > 0 -> Brand.Gain
-            else -> MaterialTheme.colorScheme.error
-        }
+        val part = l.partPayment >= 1.0
         ScheduleRow(
-            Dates.month(l.date), m(l.emi), change,
-            if (l.partPayment >= 1.0) m(l.partPayment) else "—",
-            body, color, dim, bold = (changed && !l.isLast) || l.partPayment >= 1.0,
+            listOf(Dates.month(l.date), m(l.emi), if (part) m(l.partPayment) else "—", m(l.principal), m(l.interest)),
+            body,
+            listOf(dim, text, if (part) Brand.Gain else dim, text, dim),
+            bold = kotlin.math.abs(l.change) >= 1.0 && !l.isLast || part,
         )
     }
-    if (lines.size > 12) {
+    if (lines.size > 6) {
         TextButton(onClick = { showAll = !showAll }) {
             Text(if (showAll) "Show less" else "Show all ${lines.size} months")
         }
     }
 }
 
+/** One table row; every cell stays on one line so amounts never wrap or get cut. */
 @Composable
-private fun ScheduleRow(month: String, emi: String, change: String, part: String, style: TextStyle, changeColor: Color, dim: Color, bold: Boolean) {
+private fun ScheduleRow(cells: List<String>, style: TextStyle, colors: List<Color>, bold: Boolean) {
+    val weights = listOf(0.95f, 1f, 1f, 1f, 0.9f)
     val w = if (bold) FontWeight.SemiBold else null
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(month, style = style, color = dim, modifier = Modifier.weight(0.9f))
-        Text(emi, style = style, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-        Text(change, style = style, color = changeColor, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
-        Text(part, style = style, color = if (part == "—" || !bold && changeColor == dim && month == "Month") dim else Brand.Gain, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        cells.forEachIndexed { i, c ->
+            Text(
+                c, style = style, color = colors[i], fontWeight = if (i == 0) null else w,
+                maxLines = 1, softWrap = false,
+                textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
+                modifier = Modifier.weight(weights[i]),
+            )
+        }
     }
 }
 

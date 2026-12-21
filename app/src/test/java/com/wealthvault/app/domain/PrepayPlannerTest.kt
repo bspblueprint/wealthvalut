@@ -84,6 +84,7 @@ class PrepayPlannerTest {
         assertEquals(0.0, lines[0].change, 1.0)                              // Jan: same EMI
         assertEquals(550_000.0 - lines[1].emi, lines[2].change, 1.0)         // Mar: the jump
         assertTrue(lines.last().isLast && lines.last().balance < 1.0)
+        lines.forEach { assertEquals(it.emi, it.principal + it.interest, 1.0) }   // EMI = principal + interest
     }
 
     @Test fun part_payment_shows_in_its_month() {
