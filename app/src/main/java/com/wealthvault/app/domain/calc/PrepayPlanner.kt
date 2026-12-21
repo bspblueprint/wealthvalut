@@ -63,7 +63,13 @@ data class PrepayResult(
 }
 
 /** One line of the month-by-month table. [change] is the EMI minus the previous month's EMI. */
-data class ScheduleLine(val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean)
+data class ScheduleLine(
+    val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean,
+    /** Part of the EMI that went to principal. */
+    val principal: Double = 0.0,
+    /** Part of the EMI that went to interest. */
+    val interest: Double = 0.0,
+)
 
 /** One line of the "what if I raise my EMI" ladder. */
 data class EmiOption(val label: String, val emi: Double, val monthsSaved: Int, val interestSaved: Double, val endDate: LocalDate?)
@@ -101,7 +107,10 @@ object PrepayPlanner {
     fun schedule(o: LoanOutcome, emiNow: Double): List<ScheduleLine> {
         var prev = emiNow
         return o.emis.mapIndexed { i, row ->
-            val line = ScheduleLine(row.date, row.payment, row.payment - prev, row.prepayment, row.balance, i == o.emis.lastIndex)
+            val line = ScheduleLine(
+                row.date, row.payment, row.payment - prev, row.prepayment, row.balance, i == o.emis.lastIndex,
+                principal = row.principal, interest = row.payment - row.principal,
+            )
             prev = row.payment
             line
         }
