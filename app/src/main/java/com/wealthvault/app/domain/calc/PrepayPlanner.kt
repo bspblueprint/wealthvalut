@@ -62,6 +62,9 @@ data class PrepayResult(
     val savedPerRupee: Double? get() = if (extraPaid > 0) interestSaved / extraPaid else null
 }
 
+/** One line of the month-by-month table. [change] is the EMI minus the previous month's EMI. */
+data class ScheduleLine(val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean)
+
 /** One line of the "what if I raise my EMI" ladder. */
 data class EmiOption(val label: String, val emi: Double, val monthsSaved: Int, val interestSaved: Double, val endDate: LocalDate?)
 
@@ -157,10 +160,7 @@ object PrepayPlanner {
         return PrepayResult(baseline, withPlan, extra)
     }
 
-    /** One line of the month-by-month table. [change] is the EMI minus the previous month's EMI. */
-data class ScheduleLine(val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean)
-
-/** "Raise the EMI by …" options, each on its own (no part payments). */
+    /** "Raise the EMI by …" options, each on its own (no part payments). */
     fun emiLadder(l: Liability, actual: List<LoanEvent>, today: LocalDate): List<EmiOption> {
         val baseline = outcome(l, actual, today)
         val emi = baseline.emiNow
