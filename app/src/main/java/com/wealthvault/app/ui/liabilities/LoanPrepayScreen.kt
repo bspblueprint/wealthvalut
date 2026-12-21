@@ -55,6 +55,7 @@ import com.wealthvault.app.data.prefs.SettingsStore
 import com.wealthvault.app.data.repo.FinanceRepository
 import com.wealthvault.app.domain.calc.EmiOption
 import com.wealthvault.app.domain.calc.LoanOutcome
+import com.wealthvault.app.domain.calc.PayRun
 import com.wealthvault.app.domain.calc.PaymentImpact
 import com.wealthvault.app.domain.calc.PlannedPrepayment
 import com.wealthvault.app.domain.calc.PrepayPlan
@@ -172,6 +173,8 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                     CompareRow("EMI", m(base.emiNow), emiText(r.plan, ::m))
                     if (!ui.plan.isEmpty) {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        PaySchedule(r.plan.runs, ::m)
+                        Spacer(Modifier.height(8.dp))
                         if (r.interestSaved > 1 || r.monthsSaved > 0) {
                             Text(
                                 "You save ${m(r.interestSaved)} in interest" + if (r.monthsSaved > 0) " and finish ${Dates.duration(r.monthsSaved)} sooner." else ".",
@@ -322,6 +325,31 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
             onDismiss = { adding = false; editing = null },
             onSave = { p -> if (e != null) vm.replacePayment(e, p) else vm.addPayment(p); adding = false; editing = null },
         )
+    }
+}
+
+/** "How you'd pay": each run of equal EMIs on one line, so a big EMI that ends the loan early is easy to follow. */
+@Composable
+private fun PaySchedule(runs: List<PayRun>, m: (Double) -> String) {
+    if (runs.isEmpty()) return
+    Text("How you'd pay", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val shown: List<PayRun?> = if (runs.size > 6) runs.take(4) + listOf(null) + runs.takeLast(1) else runs
+    shown.forEach { run ->
+        if (run == null) {
+            Text("…", style = MaterialTheme.typography.bodySmall)
+            return@forEach
+        }
+        val isLast = run === runs.last() && runs.size > 1
+        val months = if (run.count == 1) Dates.month(run.from) else "${Dates.month(run.from)} – ${Dates.month(run.to)}"
+        val what = when {
+            isLast && run.count == 1 -> "${m(run.amount)} (last EMI, clears the loan)"
+            run.count == 1 -> "1 EMI of ${m(run.amount)}"
+            else -> "${run.count} EMIs of ${m(run.amount)}"
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Text(months, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(what, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = Modifier.weight(1.6f))
+        }
     }
 }
 
