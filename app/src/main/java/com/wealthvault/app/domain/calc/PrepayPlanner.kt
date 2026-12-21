@@ -29,6 +29,9 @@ data class PrepayPlan(
     val isEmpty: Boolean get() = payments.isEmpty() && newEmi == null && stepUpPct <= 0.0
 }
 
+/** A run of equal EMIs in a row, e.g. 2 × ₹35K from Jan to Feb. */
+data class PayRun(val from: LocalDate, val to: LocalDate, val count: Int, val amount: Double)
+
 /** How a loan ends from today on. */
 data class LoanOutcome(
     val endDate: LocalDate?,
@@ -41,6 +44,10 @@ data class LoanOutcome(
     /** EMI in force at the end (after any step-ups or reduce-EMI part payments). */
     val emiLast: Double,
     val projection: LoanProjection,
+    /** The EMIs still to pay, grouped into runs of the same amount (the last is usually a smaller remainder). */
+    val runs: List<PayRun> = emptyList(),
+    /** The EMI rows still to pay, month by month (payment, part payment, balance). */
+    val emis: List<LoanRow> = emptyList(),
 )
 
 data class PrepayResult(
@@ -54,6 +61,9 @@ data class PrepayResult(
     /** Interest saved per ₹1 of part payment. */
     val savedPerRupee: Double? get() = if (extraPaid > 0) interestSaved / extraPaid else null
 }
+
+/** One line of the month-by-month table. [change] is the EMI minus the previous month's EMI. */
+data class ScheduleLine(val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean)
 
 /** One line of the "what if I raise my EMI" ladder. */
 data class EmiOption(val label: String, val emi: Double, val monthsSaved: Int, val interestSaved: Double, val endDate: LocalDate?)
@@ -82,7 +92,33 @@ object PrepayPlanner {
             // the last EMI is usually a small remainder; the one before shows the EMI in force
             emiLast = emis.dropLast(1).lastOrNull()?.payment ?: emis.lastOrNull()?.payment ?: 0.0,
             projection = p,
+            runs = payRuns(emis),
+            emis = emis,
         )
+    }
+
+    /** Month-by-month lines for [o]; the first month's change is against [emiNow]. */
+    fun schedule(o: LoanOutcome, emiNow: Double): List<ScheduleLine> {
+        var prev = emiNow
+        return o.emis.mapIndexed { i, row ->
+            val line = ScheduleLine(row.date, row.payment, row.payment - prev, row.prepayment, row.balance, i == o.emis.lastIndex)
+            prev = row.payment
+            line
+        }
+    }
+
+    /** Groups EMI rows into runs of the same amount (within ₹1). */
+    fun payRuns(emis: List<LoanRow>): List<PayRun> {
+        val out = ArrayList<PayRun>()
+        for (row in emis) {
+            val last = out.lastOrNull()
+            if (last != null && kotlin.math.abs(last.amount - row.payment) < 1.0) {
+                out[out.size - 1] = last.copy(to = row.date, count = last.count + 1)
+            } else {
+                out += PayRun(row.date, row.date, 1, row.payment)
+            }
+        }
+        return out
     }
 
     /** The plan as dated loan events (future only), ending with the baseline's last EMI. */

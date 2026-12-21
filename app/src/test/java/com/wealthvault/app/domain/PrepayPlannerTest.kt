@@ -64,4 +64,34 @@ class PrepayPlannerTest {
         assertEquals(2, each.size)
         assertTrue(each.all { it.interestSaved > 0 })
     }
+
+    /** A huge EMI from a later month: old EMIs until then, the big one, then a small remainder. */
+    @Test fun big_emi_from_later_month_shows_as_runs() {
+        val small = Liability(
+            id = 2, type = LiabilityType.HOME_LOAN, name = "Home loan", principal = 730_000.0, interestRate = 8.5,
+            tenureMonths = 23, startDate = LocalDate.of(2026, 12, 1), emiDay = 5,
+            emi = Math.round(FinanceMath.emi(730_000.0, 8.5, 23)).toDouble(),
+        )
+        val r = PrepayPlanner.run(small, emptyList(), PrepayPlan(newEmi = 550_000.0, emiFrom = YearMonth.of(2027, 3)), LocalDate.of(2026, 12, 21))
+        val runs = r.plan.runs
+        assertEquals(r.plan.emisLeft, runs.sumOf { it.count })
+        assertEquals(2, runs[0].count)                 // Jan, Feb at the old EMI
+        assertEquals(550_000.0, runs[1].amount, 1.0)   // Mar
+        assertTrue(runs.last().amount < 550_000.0)     // last one is the remainder
+
+        val lines = PrepayPlanner.schedule(r.plan, r.baseline.emiNow)
+        assertEquals(r.plan.emisLeft, lines.size)
+        assertEquals(0.0, lines[0].change, 1.0)                              // Jan: same EMI
+        assertEquals(550_000.0 - lines[1].emi, lines[2].change, 1.0)         // Mar: the jump
+        assertTrue(lines.last().isLast && lines.last().balance < 1.0)
+    }
+
+    @Test fun part_payment_shows_in_its_month() {
+        val p = PrepayPlan(payments = listOf(PlannedPrepayment(YearMonth.of(2027, 3), 100_000.0)))
+        val r = PrepayPlanner.run(loan, emptyList(), p, today)
+        val lines = PrepayPlanner.schedule(r.plan, r.baseline.emiNow)
+        val march = lines.first { YearMonth.from(it.date) == YearMonth.of(2027, 3) }
+        assertEquals(100_000.0, march.partPayment, 1.0)
+        assertEquals(1, lines.count { it.partPayment > 0 })
+    }
 }
