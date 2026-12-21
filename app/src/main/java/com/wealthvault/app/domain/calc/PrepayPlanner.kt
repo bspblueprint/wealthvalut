@@ -46,6 +46,8 @@ data class LoanOutcome(
     val projection: LoanProjection,
     /** The EMIs still to pay, grouped into runs of the same amount (the last is usually a smaller remainder). */
     val runs: List<PayRun> = emptyList(),
+    /** The EMI rows still to pay, month by month (payment, part payment, balance). */
+    val emis: List<LoanRow> = emptyList(),
 )
 
 data class PrepayResult(
@@ -88,7 +90,18 @@ object PrepayPlanner {
             emiLast = emis.dropLast(1).lastOrNull()?.payment ?: emis.lastOrNull()?.payment ?: 0.0,
             projection = p,
             runs = payRuns(emis),
+            emis = emis,
         )
+    }
+
+    /** Month-by-month lines for [o]; the first month's change is against [emiNow]. */
+    fun schedule(o: LoanOutcome, emiNow: Double): List<ScheduleLine> {
+        var prev = emiNow
+        return o.emis.mapIndexed { i, row ->
+            val line = ScheduleLine(row.date, row.payment, row.payment - prev, row.prepayment, row.balance, i == o.emis.lastIndex)
+            prev = row.payment
+            line
+        }
     }
 
     /** Groups EMI rows into runs of the same amount (within ₹1). */
@@ -144,7 +157,10 @@ object PrepayPlanner {
         return PrepayResult(baseline, withPlan, extra)
     }
 
-    /** "Raise the EMI by …" options, each on its own (no part payments). */
+    /** One line of the month-by-month table. [change] is the EMI minus the previous month's EMI. */
+data class ScheduleLine(val date: LocalDate, val emi: Double, val change: Double, val partPayment: Double, val balance: Double, val isLast: Boolean)
+
+/** "Raise the EMI by …" options, each on its own (no part payments). */
     fun emiLadder(l: Liability, actual: List<LoanEvent>, today: LocalDate): List<EmiOption> {
         val baseline = outcome(l, actual, today)
         val emi = baseline.emiNow

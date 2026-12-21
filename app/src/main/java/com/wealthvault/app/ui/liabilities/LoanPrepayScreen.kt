@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +63,7 @@ import com.wealthvault.app.domain.calc.PlannedPrepayment
 import com.wealthvault.app.domain.calc.PrepayPlan
 import com.wealthvault.app.domain.calc.PrepayPlanner
 import com.wealthvault.app.domain.calc.PrepayResult
+import com.wealthvault.app.domain.calc.ScheduleLine
 import com.wealthvault.app.domain.model.Liability
 import com.wealthvault.app.domain.model.LiabilityType
 import com.wealthvault.app.domain.model.LoanAdjust
@@ -195,6 +198,12 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                }
+
+                // ---- month-by-month table of the plan
+                if (!ui.plan.isEmpty) {
+                    val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
+                    if (lines.isNotEmpty()) SectionCard(title = "Month by month") { ScheduleTable(lines, ::m) }
                 }
 
                 // ---- higher EMI
@@ -350,6 +359,53 @@ private fun PaySchedule(runs: List<PayRun>, m: (Double) -> String) {
             Text(months, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text(what, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = Modifier.weight(1.6f))
         }
+    }
+}
+
+/** Month | EMI | Change | Part payment; rows where the EMI changes or a part payment is made are highlighted. */
+@Composable
+private fun ScheduleTable(lines: List<ScheduleLine>, m: (Double) -> String) {
+    var showAll by remember(lines.size) { mutableStateOf(false) }
+    val shown = if (showAll || lines.size <= 12) lines else lines.take(12)
+    val head = MaterialTheme.typography.labelMedium
+    val body = MaterialTheme.typography.bodySmall
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    ScheduleRow("Month", "EMI", "Change", "Part payment", head, dim, dim, false)
+    HorizontalDivider()
+    shown.forEach { l ->
+        val changed = kotlin.math.abs(l.change) >= 1.0
+        val change = when {
+            l.isLast && lines.size > 1 -> "last EMI"
+            !changed -> "—"
+            l.change > 0 -> "+" + m(l.change)
+            else -> "−" + m(-l.change)
+        }
+        val color = when {
+            l.isLast || !changed -> dim
+            l.change > 0 -> Brand.Gain
+            else -> MaterialTheme.colorScheme.error
+        }
+        ScheduleRow(
+            Dates.month(l.date), m(l.emi), change,
+            if (l.partPayment >= 1.0) m(l.partPayment) else "—",
+            body, color, dim, bold = (changed && !l.isLast) || l.partPayment >= 1.0,
+        )
+    }
+    if (lines.size > 12) {
+        TextButton(onClick = { showAll = !showAll }) {
+            Text(if (showAll) "Show less" else "Show all ${lines.size} months")
+        }
+    }
+}
+
+@Composable
+private fun ScheduleRow(month: String, emi: String, change: String, part: String, style: TextStyle, changeColor: Color, dim: Color, bold: Boolean) {
+    val w = if (bold) FontWeight.SemiBold else null
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(month, style = style, color = dim, modifier = Modifier.weight(0.9f))
+        Text(emi, style = style, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        Text(change, style = style, color = changeColor, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
+        Text(part, style = style, color = if (part == "—" || !bold && changeColor == dim && month == "Month") dim else Brand.Gain, fontWeight = w, textAlign = TextAlign.End, modifier = Modifier.weight(1.1f))
     }
 }
 

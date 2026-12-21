@@ -78,5 +78,20 @@ class PrepayPlannerTest {
         assertEquals(2, runs[0].count)                 // Jan, Feb at the old EMI
         assertEquals(550_000.0, runs[1].amount, 1.0)   // Mar
         assertTrue(runs.last().amount < 550_000.0)     // last one is the remainder
+
+        val lines = PrepayPlanner.schedule(r.plan, r.baseline.emiNow)
+        assertEquals(r.plan.emisLeft, lines.size)
+        assertEquals(0.0, lines[0].change, 1.0)                              // Jan: same EMI
+        assertEquals(550_000.0 - lines[1].emi, lines[2].change, 1.0)         // Mar: the jump
+        assertTrue(lines.last().isLast && lines.last().balance < 1.0)
+    }
+
+    @Test fun part_payment_shows_in_its_month() {
+        val p = PrepayPlan(payments = listOf(PlannedPrepayment(YearMonth.of(2027, 3), 100_000.0)))
+        val r = PrepayPlanner.run(loan, emptyList(), p, today)
+        val lines = PrepayPlanner.schedule(r.plan, r.baseline.emiNow)
+        val march = lines.first { YearMonth.from(it.date) == YearMonth.of(2027, 3) }
+        assertEquals(100_000.0, march.partPayment, 1.0)
+        assertEquals(1, lines.count { it.partPayment > 0 })
     }
 }
