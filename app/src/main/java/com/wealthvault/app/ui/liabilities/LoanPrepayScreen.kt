@@ -221,14 +221,6 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                         label = { Text("New EMI") }, prefix = { Text("₹ ") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                     )
-                    // month-by-month table of the plan, right under the EMI box
-                    if (!ui.plan.isEmpty) {
-                        val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
-                        if (lines.isNotEmpty()) {
-                            Text("Month by month", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                            ScheduleTable(lines, ::m)
-                        }
-                    }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Starting", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -277,6 +269,12 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                     OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add a part payment")
                     }
+                }
+
+                // ---- month-by-month table of the plan, after the part payments
+                if (!ui.plan.isEmpty) {
+                    val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
+                    if (lines.isNotEmpty()) SectionCard(title = "Month by month") { ScheduleTable(lines, ::m) }
                 }
 
                 // ---- keep EMI or keep tenure
