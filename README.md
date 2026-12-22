@@ -71,6 +71,9 @@ account and no server; everything stays on your phone, behind your fingerprint.
   calendar-month basis, matched to your lender's statement.
 - **Part-payment simulator:** raise the EMI or step it up every year, add part payments in any months (one-off or yearly),
   and choose *finish sooner* or *lower EMI* for each. Shows the new end date, EMI and interest saved, side by side with today's path.
+  *How you'd pay* lists the remaining EMIs in groups (e.g. 2 × ₹35K, then ₹5.5L, then the last smaller EMI), and a
+  *Month by month* table below Part payments shows each month's EMI, part payment, principal and interest
+  (first 6 months, then *Show all*).
 - **Where:** Home's Loans card or the liabilities figure on the net-worth card.
 - **CSV import and download:** bring in a whole loan with its history from one file (see *File formats*).
 
@@ -117,7 +120,9 @@ Reading bank app notifications is optional and off by default.
 ## Building
 
 ### From your phone, with GitHub Actions
-1. Put the project in a **private** GitHub repository with the workflow in `.github/workflows/`.
+1. Put the project in a GitHub repository with the workflow in `.github/workflows/`. This repository is **public**;
+   a public repository also keeps build artifacts out of your Actions storage quota. Your signing key stays in the
+   repository secrets and is never visible to others.
 2. Add the repository secrets for your signing key, so every new build installs over the old one and keeps your data:
    - `KEYSTORE_BASE64`: your keystore file, base64-encoded
    - `KEYSTORE_PASSWORD`
@@ -127,10 +132,12 @@ Reading bank app notifications is optional and off by default.
 > Keep the same keystore forever. An APK signed with a different key can't install over the existing app.
 
 ### Updates from inside the app
-Every build of `main` that is signed with the permanent key is published as a private GitHub Release
-(`v1.0.<build number>`, with the normal and the debug APK). In the app, **Settings › App updates** reads the
-newest release with a fine-grained GitHub token you make yourself (Resource owner `bspblueprint`, Only select
-repositories › `wealthvalut`, Permissions › Contents › Read-only) and paste there. The app downloads the APK,
+Every build of `main` that is signed with the permanent key is published as a GitHub Release
+(`v1.0.<build number>`, with the normal and the debug APK). Since the repository is public, these releases are
+public too: anyone can see the code and download the APKs, while your data stays on your phone. In the app,
+**Settings › App updates** reads the newest release with a fine-grained GitHub token you make yourself
+(Resource owner `bspblueprint`, Only select repositories › `wealthvalut`, Permissions › Contents › Read-only)
+and paste there. (The app still asks for this token, though a public repository's releases no longer need one.) The app downloads the APK,
 checks it is signed with the same key, and opens Android's installer; you confirm every install, and your data
 stays. The token is kept encrypted on the phone (Android Keystore) and sent only to api.github.com.
 The version code is the GitHub build number, so each build counts as newer than the last.
