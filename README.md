@@ -70,7 +70,8 @@ account and no server; everything stays on your phone, behind your fingerprint.
 - **Accurate home loans:** multiple disbursements, pre-EMI, rate changes, part payments, interest on a daily or
   calendar-month basis, matched to your lender's statement.
 - **Part-payment simulator:** raise the EMI or step it up every year, add part payments in any months (one-off or yearly),
-  and choose *finish sooner* or *lower EMI* for each. Shows the new end date, EMI and interest saved, side by side with today's path.
+  and choose *finish sooner* or *lower EMI* for each. Two part payments added for the same month are joined into one
+  entry with the amounts added (one-off and yearly payments stay separate). Shows the new end date, EMI and interest saved, side by side with today's path.
   *How you'd pay* lists the remaining EMIs in groups (e.g. 2 × ₹35K, then ₹5.5L, then the last smaller EMI), and a
   *Month by month* table below Part payments shows each month's EMI, part payment, principal and interest
   (first 6 months, then *Show all*).
