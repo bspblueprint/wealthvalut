@@ -74,8 +74,8 @@ account and no server; everything stays on your phone, behind your fingerprint.
   entry with the amounts added (one-off and yearly payments stay separate). Shows the new end date, EMI and interest saved, side by side with today's path.
   *How you'd pay* lists the remaining EMIs in groups (e.g. 2 × ₹35K, then ₹5.5L, then the last smaller EMI), and a
   *Month by month* table below Part payments works like a bank's amortisation table: for each month (number and date)
-  it shows the EMI, part payment, principal, monthly interest and outstanding balance in full rupees. It scrolls
-  sideways on a narrow screen and shows the first 6 months, then *Show all*.
+  it shows the EMI, part payment, principal, monthly interest and outstanding balance in full rupees. All columns fit
+  the screen width (no sideways scrolling); it shows the first 6 months, then *Show all*.
 - **Where:** Home's Loans card or the liabilities figure on the net-worth card.
 - **CSV import and download:** bring in a whole loan with its history from one file (see *File formats*).
 

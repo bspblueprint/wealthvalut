@@ -1,8 +1,8 @@
 package com.wealthvault.app.ui.liabilities
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -277,7 +278,7 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                 if (!ui.plan.isEmpty) {
                     val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
                     if (lines.isNotEmpty()) SectionCard(title = "Month by month") {
-                        ScheduleTable(lines, ::full)
+                        ScheduleTable(lines) { v -> if (hide) "•••" else "₹" + Math.round(v) }
                     }
                 }
 
@@ -368,8 +369,8 @@ private fun PaySchedule(runs: List<PayRun>, m: (Double) -> String) {
 
 /**
  * Month | EMI | Part pay | Principal | Monthly interest | Outstanding balance, in full rupees like a bank's
- * amortisation table. The table scrolls sideways on narrow screens; months where the EMI changes or a part
- * payment is made are bold.
+ * amortisation table. All six columns fit the screen width (no sideways scrolling): headers wrap to two lines
+ * and the text size follows the screen width. Months where the EMI changes or a part payment is made are bold.
  */
 @Composable
 private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
@@ -377,23 +378,35 @@ private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
     val shown = if (showAll || lines.size <= 6) lines else lines.take(6)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val text = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.horizontalScroll(rememberScrollState())) {
-        ScheduleRow(
-            listOf("Month", "EMI", "Part pay", "Principal", "Monthly interest", "Outstanding balance"),
-            MaterialTheme.typography.labelSmall, List(6) { dim }, bold = false, maxLines = 2,
-        )
-        HorizontalDivider(Modifier.width(SCHEDULE_WIDTHS.sum().dp))
-        shown.forEachIndexed { i, l ->
-            val part = l.partPayment >= 1.0
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val size = when {
+            maxWidth < 300.dp -> 9.sp
+            maxWidth < 340.dp -> 10.sp
+            maxWidth < 420.dp -> 11.sp
+            else -> 12.sp
+        }
+        val head = MaterialTheme.typography.labelSmall.copy(fontSize = size, lineHeight = size * 1.2f)
+        val body = MaterialTheme.typography.bodySmall.copy(fontSize = size, lineHeight = size * 1.25f)
+        Column(Modifier.fillMaxWidth()) {
             ScheduleRow(
-                listOf(
-                    "${i + 1} · ${Dates.month(l.date)}", rs(l.emi), if (part) rs(l.partPayment) else "—",
-                    rs(l.principal), rs(l.interest), rs(maxOf(0.0, l.balance)),
-                ),
-                MaterialTheme.typography.bodySmall,
-                listOf(dim, text, if (part) Brand.Gain else dim, text, dim, text),
-                bold = kotlin.math.abs(l.change) >= 1.0 && !l.isLast || part,
+                listOf("Month", "EMI", "Part pay", "Principal", "Monthly interest", "Outstanding balance"),
+                head, List(6) { dim }, bold = false, maxLines = 2,
             )
+            HorizontalDivider()
+            shown.forEachIndexed { i, l ->
+                val part = l.partPayment >= 1.0
+                ScheduleRow(
+                    listOf(
+                        "${i + 1}\n${Dates.month(l.date)}", rs(l.emi), if (part) rs(l.partPayment) else "—",
+                        rs(l.principal), rs(l.interest), rs(maxOf(0.0, l.balance)),
+                    ),
+                    body,
+                    listOf(dim, text, if (part) Brand.Gain else dim, text, dim, text),
+                    bold = kotlin.math.abs(l.change) >= 1.0 && !l.isLast || part,
+                    maxLines = 2,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
         }
     }
     if (lines.size > 6) {
@@ -403,20 +416,21 @@ private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
     }
 }
 
-/** Column widths (dp): Month, EMI, Part pay, Principal, Monthly interest, Outstanding balance. */
-private val SCHEDULE_WIDTHS = listOf(76, 78, 78, 78, 70, 90)
+/** Column shares of the width: Month, EMI, Part pay, Principal, Monthly interest, Outstanding balance. */
+private val SCHEDULE_WEIGHTS = listOf(0.9f, 1.05f, 1.1f, 1.05f, 1f, 1.3f)
 
-/** One table row; amount cells stay on one line so they never wrap or get cut. */
+/** One table row across the full width; amounts stay on one line (only the month and headers use two). */
 @Composable
 private fun ScheduleRow(cells: List<String>, style: TextStyle, colors: List<Color>, bold: Boolean, maxLines: Int = 1) {
     val w = if (bold) FontWeight.SemiBold else null
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         cells.forEachIndexed { i, c ->
+            val wrap = i == 0 || maxLines > 1 && c.length > 9
             Text(
                 c, style = style, color = colors[i], fontWeight = if (i == 0) null else w,
-                maxLines = maxLines, softWrap = maxLines > 1,
+                maxLines = if (i == 0 || wrap) maxLines else 1, softWrap = i == 0 || wrap,
                 textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
-                modifier = Modifier.width(SCHEDULE_WIDTHS[i].dp).padding(start = if (i == 0) 0.dp else 6.dp),
+                modifier = Modifier.weight(SCHEDULE_WEIGHTS[i]).padding(start = if (i == 0) 0.dp else 3.dp),
             )
         }
     }
