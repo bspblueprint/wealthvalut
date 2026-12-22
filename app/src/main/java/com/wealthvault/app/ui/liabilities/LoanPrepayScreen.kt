@@ -1,6 +1,7 @@
 package com.wealthvault.app.ui.liabilities
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -275,7 +276,9 @@ fun LoanPrepayScreen(onBack: () -> Unit, vm: LoanPrepayViewModel = hiltViewModel
                 // ---- month-by-month table of the plan, after the part payments
                 if (!ui.plan.isEmpty) {
                     val lines = remember(r) { PrepayPlanner.schedule(r.plan, base.emiNow) }
-                    if (lines.isNotEmpty()) SectionCard(title = "Month by month") { ScheduleTable(lines, ::m) }
+                    if (lines.isNotEmpty()) SectionCard(title = "Month by month") {
+                        ScheduleTable(lines, ::full)
+                    }
                 }
 
                 // ---- keep EMI or keep tenure
@@ -363,25 +366,35 @@ private fun PaySchedule(runs: List<PayRun>, m: (Double) -> String) {
     }
 }
 
-/** Month | EMI | Part payment | Principal | Interest; months where the EMI changes or a part payment is made are bold. */
+/**
+ * Month | EMI | Part pay | Principal | Monthly interest | Outstanding balance, in full rupees like a bank's
+ * amortisation table. The table scrolls sideways on narrow screens; months where the EMI changes or a part
+ * payment is made are bold.
+ */
 @Composable
-private fun ScheduleTable(lines: List<ScheduleLine>, m: (Double) -> String) {
+private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
     var showAll by remember(lines.size) { mutableStateOf(false) }
     val shown = if (showAll || lines.size <= 6) lines else lines.take(6)
-    val head = MaterialTheme.typography.labelSmall
-    val body = MaterialTheme.typography.bodySmall
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val text = MaterialTheme.colorScheme.onSurface
-    ScheduleRow(listOf("Month", "EMI", "Part pay", "Principal", "Interest"), head, listOf(dim, dim, dim, dim, dim), bold = false)
-    HorizontalDivider()
-    shown.forEach { l ->
-        val part = l.partPayment >= 1.0
+    Column(Modifier.horizontalScroll(rememberScrollState())) {
         ScheduleRow(
-            listOf(Dates.month(l.date), m(l.emi), if (part) m(l.partPayment) else "—", m(l.principal), m(l.interest)),
-            body,
-            listOf(dim, text, if (part) Brand.Gain else dim, text, dim),
-            bold = kotlin.math.abs(l.change) >= 1.0 && !l.isLast || part,
+            listOf("Month", "EMI", "Part pay", "Principal", "Monthly interest", "Outstanding balance"),
+            MaterialTheme.typography.labelSmall, List(6) { dim }, bold = false, maxLines = 2,
         )
+        HorizontalDivider(Modifier.width(SCHEDULE_WIDTHS.sum().dp))
+        shown.forEachIndexed { i, l ->
+            val part = l.partPayment >= 1.0
+            ScheduleRow(
+                listOf(
+                    "${i + 1} · ${Dates.month(l.date)}", rs(l.emi), if (part) rs(l.partPayment) else "—",
+                    rs(l.principal), rs(l.interest), rs(maxOf(0.0, l.balance)),
+                ),
+                MaterialTheme.typography.bodySmall,
+                listOf(dim, text, if (part) Brand.Gain else dim, text, dim, text),
+                bold = kotlin.math.abs(l.change) >= 1.0 && !l.isLast || part,
+            )
+        }
     }
     if (lines.size > 6) {
         TextButton(onClick = { showAll = !showAll }) {
@@ -390,18 +403,20 @@ private fun ScheduleTable(lines: List<ScheduleLine>, m: (Double) -> String) {
     }
 }
 
-/** One table row; every cell stays on one line so amounts never wrap or get cut. */
+/** Column widths (dp): Month, EMI, Part pay, Principal, Monthly interest, Outstanding balance. */
+private val SCHEDULE_WIDTHS = listOf(76, 78, 78, 78, 70, 90)
+
+/** One table row; amount cells stay on one line so they never wrap or get cut. */
 @Composable
-private fun ScheduleRow(cells: List<String>, style: TextStyle, colors: List<Color>, bold: Boolean) {
-    val weights = listOf(0.95f, 1f, 1f, 1f, 0.9f)
+private fun ScheduleRow(cells: List<String>, style: TextStyle, colors: List<Color>, bold: Boolean, maxLines: Int = 1) {
     val w = if (bold) FontWeight.SemiBold else null
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         cells.forEachIndexed { i, c ->
             Text(
                 c, style = style, color = colors[i], fontWeight = if (i == 0) null else w,
-                maxLines = 1, softWrap = false,
+                maxLines = maxLines, softWrap = maxLines > 1,
                 textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
-                modifier = Modifier.weight(weights[i]),
+                modifier = Modifier.width(SCHEDULE_WIDTHS[i].dp).padding(start = if (i == 0) 0.dp else 6.dp),
             )
         }
     }
