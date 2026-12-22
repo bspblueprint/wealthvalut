@@ -95,4 +95,20 @@ class PrepayPlannerTest {
         assertEquals(100_000.0, march.partPayment, 1.0)
         assertEquals(1, lines.count { it.partPayment > 0 })
     }
+
+    @Test fun same_month_part_payments_merge_into_one() {
+        val mar = YearMonth.of(2027, 3)
+        val merged = PrepayPlanner.mergeSameMonth(listOf(
+            PlannedPrepayment(mar, 100_000.0),
+            PlannedPrepayment(YearMonth.of(2027, 6), 20_000.0),
+            PlannedPrepayment(mar, 50_000.0),
+            PlannedPrepayment(mar, 10_000.0, yearly = true),   // yearly stays its own entry
+        ))
+        assertEquals(3, merged.size)
+        assertEquals(150_000.0, merged.first { it.month == mar && !it.yearly }.amount, 0.01)
+        // merging doesn't change the result
+        val apart = PrepayPlanner.run(loan, emptyList(), PrepayPlan(payments = listOf(PlannedPrepayment(mar, 100_000.0), PlannedPrepayment(mar, 50_000.0))), today)
+        val one = PrepayPlanner.run(loan, emptyList(), PrepayPlan(payments = listOf(PlannedPrepayment(mar, 150_000.0))), today)
+        assertEquals(apart.interestSaved, one.interestSaved, 1.0)
+    }
 }

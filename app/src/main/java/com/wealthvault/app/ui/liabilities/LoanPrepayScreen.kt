@@ -126,9 +126,10 @@ class LoanPrepayViewModel @Inject constructor(
     fun setEmi(emi: Double?) = plan.update { it.copy(newEmi = emi?.takeIf { e -> e > 0 }) }
     fun setEmiFrom(m: YearMonth) = plan.update { it.copy(emiFrom = m) }
     fun setStepUp(pct: Double) = plan.update { it.copy(stepUpPct = pct) }
-    fun addPayment(p: PlannedPrepayment) = plan.update { it.copy(payments = (it.payments + p).sortedBy { x -> x.month }) }
+    // two part payments in the same month show as one entry
+    fun addPayment(p: PlannedPrepayment) = plan.update { it.copy(payments = PrepayPlanner.mergeSameMonth(it.payments + p)) }
     fun replacePayment(old: PlannedPrepayment, new: PlannedPrepayment) =
-        plan.update { it.copy(payments = it.payments.map { x -> if (x === old) new else x }.sortedBy { x -> x.month }) }
+        plan.update { it.copy(payments = PrepayPlanner.mergeSameMonth(it.payments.map { x -> if (x === old) new else x })) }
     fun removePayment(p: PlannedPrepayment) = plan.update { it.copy(payments = it.payments.filterNot { x -> x === p }) }
     fun reset() { plan.value = PrepayPlan() }
 }

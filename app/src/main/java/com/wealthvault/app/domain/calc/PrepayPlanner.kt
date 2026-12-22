@@ -103,6 +103,16 @@ object PrepayPlanner {
         )
     }
 
+    /**
+     * Joins part payments in the same month into one entry (amounts added). One-off and yearly payments stay
+     * apart; the merged entry keeps the finish-sooner / lower-EMI choice of the payment added last.
+     */
+    fun mergeSameMonth(payments: List<PlannedPrepayment>): List<PlannedPrepayment> =
+        payments.filter { it.amount > 0 }
+            .groupBy { it.month to it.yearly }
+            .map { (_, same) -> same.last().copy(amount = same.sumOf { it.amount }) }
+            .sortedBy { it.month }
+
     /** Month-by-month lines for [o]; the first month's change is against [emiNow]. */
     fun schedule(o: LoanOutcome, emiNow: Double): List<ScheduleLine> {
         var prev = emiNow
