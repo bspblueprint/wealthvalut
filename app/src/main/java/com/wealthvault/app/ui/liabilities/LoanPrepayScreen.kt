@@ -1,6 +1,9 @@
 package com.wealthvault.app.ui.liabilities
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +44,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -377,7 +385,8 @@ private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
     val shown = if (showAll || lines.size <= 6) lines else lines.take(6)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val text = MaterialTheme.colorScheme.onSurface
-    Column(Modifier.horizontalScroll(rememberScrollState())) {
+    val hs = rememberScrollState()
+    Column(Modifier.horizontalScroll(hs)) {
         ScheduleRow(
             listOf("Month", "EMI", "Part pay", "Principal", "Monthly interest", "Outstanding balance"),
             MaterialTheme.typography.labelSmall, List(6) { dim }, bold = false, maxLines = 2,
@@ -396,11 +405,48 @@ private fun ScheduleTable(lines: List<ScheduleLine>, rs: (Double) -> String) {
             )
         }
     }
+    HorizontalScrollbar(hs)
     if (lines.size > 6) {
         TextButton(onClick = { showAll = !showAll }) {
             Text(if (showAll) "Show less" else "Show all ${lines.size} months")
         }
     }
+}
+
+/**
+ * A thin scroll bar under a sideways-scrolling table: shows how much is off screen and where you are,
+ * and can be dragged. Hidden when everything fits.
+ */
+@Composable
+private fun HorizontalScrollbar(state: ScrollState) {
+    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return   // fits, or not measured yet
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val thumb = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .height(14.dp)
+            .pointerInput(state) {
+                detectHorizontalDragGestures { change, drag ->
+                    change.consume()
+                    val view = size.width.toFloat()
+                    val content = view + state.maxValue
+                    state.dispatchRawDelta(drag * content / view)
+                }
+            }
+            .drawBehind {
+                val barH = 6.dp.toPx()
+                val y = (size.height - barH) / 2
+                val view = size.width
+                val content = view + state.maxValue
+                val thumbW = (view * view / content).coerceAtLeast(24.dp.toPx())
+                val x = (view - thumbW) * state.value / state.maxValue
+                val r = CornerRadius(barH / 2, barH / 2)
+                drawRoundRect(track, Offset(0f, y), Size(view, barH), r)
+                drawRoundRect(thumb, Offset(x, y), Size(thumbW, barH), r)
+            },
+    )
 }
 
 /** Column widths (dp): Month, EMI, Part pay, Principal, Monthly interest, Outstanding balance. */
