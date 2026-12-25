@@ -37,8 +37,10 @@ jobs:
             echo "The release APK is not signed (no keystore secrets)"
             echo "SIGN=none" >> "$GITHUB_ENV"
           fi
+      # Only a copy for download. When GitHub's artifact storage is full this fails, and the build must carry on.
       - uses: actions/upload-artifact@v5
         if: always()
+        continue-on-error: true
         with:
           retention-days: 1
           name: wealthvault-apks
